@@ -650,6 +650,11 @@ jobs:
   # analyses, geodata-pannes et studio05-rapport-pdf passent dans `geodata-b`, dans leur ordre relatif ; le catalogue
   # archivé et la synthèse qui le lit restent ensemble. geodata-soleil-site et geodata-contexte-site restent dans
   # complements : k1-raccord y installe GDAL et relance l'API avec le dossier de relief.
+  # Douzième tranche `studio` (2 janvier 2027) : complements dépassait le délai de 40 min depuis les recettes Studio 05
+  # de #975 (36 min avant, annulée à 40 sur main cd435b951). Le protocole Studio (studio-visualisation à studio-w3d), puis
+  # Studio 05 et Studio 06 (studio05-analyse-sites à studio05-transmissions-admin, dont studio-gde et
+  # geodata-diagramme-adresse) passent dans `studio`, dans leur ordre relatif, sur une base neuve ; aucune ne dépend du
+  # relief de k1-raccord ni d'un état laissé par complements (≈ 19 min de recettes, complements ≈ 21 min).
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
     needs: reprise
@@ -666,7 +671,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [parcours, complements, geodata, geodata-b, organisations, atelier, planche, planche-suite, p2, planche-b, p2-b]
+        shard: [parcours, complements, studio, geodata, geodata-b, organisations, atelier, planche, planche-suite, p2, planche-b, p2-b]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -1698,47 +1703,47 @@ jobs:
           set -o pipefail
           node apps/web/e2e/auto-controle.mjs 2>&1 | tee -a e2e.log
       - name: Recette de visualisation Studio — rendu et export d'image sans commande ni effet sur le BIM ou le métré (E.5-01, E.5-03, E.5-05, apps/web/e2e/studio-visualisation.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-visualisation node apps/web/e2e/studio-visualisation.mjs 2>&1 | tee -a e2e.log
       - name: Recette des exigences Studio — écarts affichés, exigence inchangée (TR-EX-065, apps/web/e2e/studio-exigences.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-exigences node apps/web/e2e/studio-exigences.mjs 2>&1 | tee -a e2e.log
       - name: Preuves Studio, groupe B — profils, catalogue et dépendances, service worker, accrochage (point 2, apps/web/e2e/studio-preuves-b.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-preuves-b node apps/web/e2e/studio-preuves-b.mjs 2>&1 | tee -a e2e.log
       - name: Preuves Studio, groupe C — approbation et diffusion hors connexion jamais affichées acquises (EX-043, apps/web/e2e/studio-preuves-c.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-preuves-c node apps/web/e2e/studio-preuves-c.mjs 2>&1 | tee -a e2e.log
       - name: Preuves Studio, groupe D1 — intégration Fadi / Studio, plein écran, parcours A, B, C, invitation en attente, mesures PERF (point 2, apps/web/e2e/studio-preuves-d1.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-preuves-d1 node apps/web/e2e/studio-preuves-d1.mjs 2>&1 | tee -a e2e.log
       - name: Preuves Studio, groupe D2 — publication diffusée figée par la base, actions hors connexion non confirmées (INV-012, INV-014, apps/web/e2e/studio-preuves-d2.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-preuves-d2 node apps/web/e2e/studio-preuves-d2.mjs 2>&1 | tee -a e2e.log
       - name: Preuves Studio, groupe E — étapes intactes, publication figée, corps trop grand (413), réouverture par une seconde API (CAD-04, EX-082, EX-087, J2, EX-089, apps/web/e2e/studio-preuves-e.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           REOPEN_PORT=3007 OUT=atelier-captures/studio-preuves-e node apps/web/e2e/studio-preuves-e.mjs 2>&1 | tee -a e2e.log
       - name: Preuves Studio, groupe A — mise à jour du service worker pendant que des commandes attendent, même requestId, une seule révision (TEST-036, apps/web/e2e/studio-preuves-a.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-preuves-a node apps/web/e2e/studio-preuves-a.mjs 2>&1 | tee -a e2e.log
       - name: Contrats versionnés de l'API Studio — en-tête X-Studio-Contrat, version exacte servie, version incompatible refusée sans écriture (réserve G1 P-11, apps/web/e2e/studio-contrats-api.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-contrats-api node apps/web/e2e/studio-contrats-api.mjs 2>&1 | tee -a e2e.log
@@ -1746,79 +1751,79 @@ jobs:
       # alternatives clavier et focus 2D ⇄ 3D (TR-EX-036), journal d'accès et purge (TR-EX-046), refus sous verrou et sur
       # le projet de référence (X.2-02), quarantaine locale des montées de version (MIG-COEX-04).
       - name: Décisions P-12 — copie indépendante, tolérances, alternatives clavier, journal d'accès, refus sous verrou, quarantaine (apps/web/e2e/studio-dec.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-dec node apps/web/e2e/studio-dec.mjs 2>&1 | tee -a e2e.log
       # Lot F (P-12) : illustration depuis la vue (image séparée, modèle inchangé, transfert externe contrôlé), agents MCP
       # (proposition sans écriture, confirmation humaine, journal), extensions déclarées sans chargement.
       - name: Lot F — illustrations depuis la vue, agents MCP sous confirmation humaine, extensions (apps/web/e2e/studio-lot-f.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-lot-f node apps/web/e2e/studio-lot-f.mjs 2>&1 | tee -a e2e.log
       # Lot CMD : effets des commandes, essais à portée de révision, jobs, journal, migrations studio-document/2, bascule.
       - name: Lot CMD — effets, essais, jobs, journal, migrations de schéma, bascule Atelier → Studio (apps/web/e2e/studio-cmd.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-cmd node apps/web/e2e/studio-cmd.mjs 2>&1 | tee -a e2e.log
       # Lot PUB : observations normalisées et bloquantes, manifeste (usage, dossier, contrôles), dossier de conception
       # publié, vues de coupe, résultats quantitatifs, BCF 2.1 minimal (import et export), conclusions de contrôle.
       - name: Lot PUB — observations, manifeste, dossier de conception, vues de coupe, quantités, BCF, conclusions (apps/web/e2e/studio-pub.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-pub NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
       # Lot REND : graphismes (splines, hachures, symboles), repères et système de projet, provenance des sources, moteurs
       # de rendu qualifiés (règle des accélérations), mesures S1–S7 dans Chromium.
       - name: Lot REND — graphismes, repères, provenance des sources, moteurs qualifiés, mesures (apps/web/e2e/studio-rend.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-rend node apps/web/e2e/studio-rend.mjs 2>&1 | tee -a e2e.log
       # Lot OUT : profils d'outils exportés et importés (409, « écarter », 403), basculement et échelle 3D, édition de
       # groupe annulée d'un seul Ctrl+Z.
       - name: Lot OUT — profils d'outils, basculement et échelle 3D, édition de groupe (apps/web/e2e/studio-out.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-out node apps/web/e2e/studio-out.mjs 2>&1 | tee -a e2e.log
       # Lot G1 : parcours d'une petite étude du dessin au dossier publié à travers quatre domaines (TR-EX-002), états
       # dérivés des contenus (TR-EX-016), association mur / ouverture / cote et copie indépendante (J4, TEST-003/010/011/012).
       - name: Lot G1 — parcours du dessin au dossier publié, états dérivés des contenus, association mur / cote, copie indépendante (apps/web/e2e/studio-g1.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-g1 node apps/web/e2e/studio-g1.mjs 2>&1 | tee -a e2e.log
       # Lot G2 : échelle d'accès (TR-EX-027), accrochage ambigu résolu (TR-AC-004), cote de face 3D (TR-INV-013),
       # « Approuver » trouvé et refusé puis accordé selon le rôle (TR-AC-010), enveloppe complète (TR-IF-006).
       - name: Lot G2 — échelle d'accès, accrochage ambigu, cote de face 3D, Approuver par rôle, enveloppe complète (apps/web/e2e/studio-g2.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-g2 node apps/web/e2e/studio-g2.mjs 2>&1 | tee -a e2e.log
       # X.1-01 : blocs (définition, insertions, redéfinition, éclatement) et contraintes 2D (résolution, sur-contrainte refusée).
       - name: Lot W3-A — blocs définis par l'utilisateur et contraintes géométriques (apps/web/e2e/studio-w3a.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-w3a node apps/web/e2e/studio-w3a.mjs 2>&1 | tee -a e2e.log
       # X.1-04 : niveaux comme objets, composants (définition et occurrences), poteaux / poutres / dalles.
       - name: Lot W3-B — niveaux, composants 3D et éléments structurels (apps/web/e2e/studio-w3b.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-w3b node apps/web/e2e/studio-w3b.mjs 2>&1 | tee -a e2e.log
       # X.1-05 : surfaces NURBS et de subdivision de Loop, conversion explicite en solide recalculée par le serveur.
       - name: Lot W3-C — surfaces libres NURBS et de subdivision (apps/web/e2e/studio-w3c.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-w3c node apps/web/e2e/studio-w3c.mjs 2>&1 | tee -a e2e.log
       # X.1-06 : aperçu, conflits résolus explicitement, application et annulation de la fusion (Mailpit requis).
       - name: Lot W3-D — fusion de variantes à trois voies (apps/web/e2e/studio-w3d.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-w3d node apps/web/e2e/studio-w3d.mjs 2>&1 | tee -a e2e.log
@@ -3201,87 +3206,87 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-facades-c24 node apps/web/e2e/planche-facades-c24.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Analyse de sites de projets » (ASP-L00–L01) — entrée autonome depuis la console, sept onglets dans l'adresse, aucune requête de projet, services de recette isolés (apps/web/e2e/studio05-analyse-sites.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-analyse-sites.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Terrain et contexte » (ASP-L04a / J1) — lectures Sites, Zones et MNT, profil avec version, datum et lacunes, observations datées (apps/web/e2e/studio05-terrain.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-terrain.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Récit » (ASP-L13 / J5, QA-23, GS-12) — récit vide et trois cartes, éditeur, lecteur C2 en dialogue, accès direct, relecture de chaque référence, lecture de 5 s sous horloge pilotée, FR 1280 et EN 390 tactile en mouvement réduit (apps/web/e2e/studio05-recit.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-recit.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Globe-Map » (ASP-L16, QA-04, 05, 07, 08, 09, 30, 31) — gestes à la souris et au doigt, choix par la recherche et par la carte, globe gardé dans l'étude, contour jamais rempli, écran sans Canvas, vingt ouvertures, vitesse d’ouverture et de rotation (O55), FR 1280 et EN 390 tactile (apps/web/e2e/studio05-globe.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-globe.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Accessibilité » (ASP-L16-4, QA-02, QA-30) — sept onglets, globe et seize familles, axe-core WCAG 2.2 A et AA, contour de focus mesuré à chaque arrêt de Tab, agrandissement à 200 % sans commande ni texte perdus, FR 1280 et EN 390 (apps/web/e2e/studio05-accessibilite.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-accessibilite.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Calculs annulés » (ASP-L16-5) — ratios spatiaux, mobilité, contraintes et profil du terrain, annuler, réponse tardive ignorée, réponse illisible, focus gardé, palette de la révision rouverte, FR et EN, 1280 et 390 (apps/web/e2e/studio05-calculs-annules.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-calculs-annules.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Travail gardé » — application réelle et sa base, étude non enregistrée retrouvée après l'Accueil, textes de Cadrer après un rechargement et un changement de langue, avertissement pour le reste, étude enregistrée puis modifiée, deux onglets, déconnexion et compte suivant, FR 1280 et EN 390 (apps/web/e2e/studio05-travail-garde.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-travail-garde.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Renvois et motifs » — territoire du globe repris dans Cadrer, renvois d'Analyser, tableau de qualification, publication illisible, copie à mesurer de nouveau, objets écartés, contour modifié, FR et EN, 1280 et 390 (apps/web/e2e/studio05-renvois-et-motifs.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-renvois-et-motifs.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 sur le vrai serveur (ASP-L16-6) — aucune réponse simulée, de Cadrer à Livrer, parcelle fictive percée au large, surface et emprise comparées à un calcul indépendant, publication proposée au Parcours, relecture après rechargement (apps/web/e2e/studio05-reel.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-reel node apps/web/e2e/studio05-reel.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 vers Studio 06 sur le vrai serveur (QA-29) — aucune réponse simulée, mesure publiée puis envoyée à une étude économique du même projet, contenu envoyé contrôlé, reçu rejoué, refus, reprise, mise à jour et source retirée (apps/web/e2e/studio05-vers-06.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-vers-06 node apps/web/e2e/studio05-vers-06.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 vers Studio 06, écrans (QA-29) — vraie API, envoi depuis Livrer, reprise dans un poste, unités différentes dites, nouvelle révision adoptée puis valeur d'avant rendue, source retirée et transmission empêchée avec leur motif, FR 1280 et EN 390 (apps/web/e2e/studio05-vers-06-ecran.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-vers-06-ecran node apps/web/e2e/studio05-vers-06-ecran.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Limite d'emprise au sol » (X-229) — vraie API et vraie base, limite déclarée avec son document et sa page, demande lue sans puis avec accès au document, approbation, page du projet qui nomme l'étude et la publication, document retiré puis rendu, approbation retirée, FR 1280 et EN 390 (apps/web/e2e/studio05-limite-emprise.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-limite-emprise node apps/web/e2e/studio05-limite-emprise.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05, remises pour consultation (00, 01 et 04) — vraie API et vraie base, publication remise à une Planche, à un dessin et à un dossier du projet, reçu lu par l'auteur, un membre qui peut exporter et un membre qui ne le peut pas, retrait puis renvoi, révision plus récente, couches retirées, FR 1280 et EN 390 (apps/web/e2e/studio05-remises.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-remises node apps/web/e2e/studio05-remises.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05, contours des variantes insérés dans une Planche (STU-213) — vraie API et vraie base, aperçu sans calage puis calé, variante sans contour, place exacte dans le dessin enregistré, annulation, seconde insertion annoncée, emplacement loin du site à confirmer, FR 390 et EN 1280 (apps/web/e2e/studio05-contours-planche.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-contours-planche node apps/web/e2e/studio05-contours-planche.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Clause d'un règlement » (STU-297) — vraie API et vraie base, règlement fictif, contact établi par Fadi, avis sans motif refusé, avis signé qui écarte la variante, avis à revoir après un changement de la variante puis du règlement, FR 1280 et EN 390 (apps/web/e2e/studio05-clauses.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-clauses node apps/web/e2e/studio05-clauses.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-mesure-recit.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Zone d'étude publiée » — application réelle et sa base, compte inscrit par le courriel, zone synthétique, aperçu de ce que liront les membres (nom et surface, ni forme ni position), motif d'une zone de contexte visible et Publier inactif, publication au nom et à la surface figés, FR et EN à 1280 et 390 (apps/web/e2e/studio05-zone-etude.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-zone-etude.mjs 2>&1 | tee -a e2e.log
@@ -3298,62 +3303,62 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/geodata-population node apps/web/e2e/geodata-population.mjs 2>&1 | tee -a e2e.log
       - name: Recette GDE-L12b « Diagramme publié dans Présenter › Vues » — étude enregistrée et sa zone, révisions publiées de la zone seules proposées, rendu D6 en lecture seule après relecture, sections pliées, retrait et brouillon identique octet pour octet, vue courante du Récit, motif d'indisponibilité sans image, aucun calcul ni écriture GeoData, FR 1280 et EN 390 tactile (apps/web/e2e/studio-gde.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio-gde.mjs 2>&1 | tee -a e2e.log
       - name: Recette GDE-L12d « Adresse directe d'un diagramme publié » — lien ouvert sur la révision relue, retour à l'étude, lecteur sans droit, zone changée depuis la publication, diagramme absent, base jetable, 1 280 et 390 px tactile (apps/web/e2e/geodata-diagramme-adresse.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-adresse node apps/web/e2e/geodata-diagramme-adresse.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Champs environnementaux » (ASP-L09) — révision exacte, preuve E0 à E3, zéro et NoData en français et en anglais
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-environnement.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Eau et risques, Règles et contraintes » (ASP-L10) — zone retenue, une lecture par action, contrainte dure déclarée, scénario source, liste vide non probante, refus 400, 404, 409 et 422, réponse tardive, en français et en anglais (apps/web/e2e/studio05-contraintes.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-contraintes.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Trajectoires solaires et exposition » (ASP-L07 / J2) — saisie libre au cas de référence, heure répétée refusée, site retenu en lecture seule, nord non renseigné non évalué, révision modifiée sans calcul, durée et irradiation non évaluées, aucune écriture, 1 280 px et 390 px (apps/web/e2e/studio05-soleil.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-soleil.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mobilité et services » (ASP-L08 / J3) — catalogue lu en entier et filtré (qualifié, daté, non synthétique), distance directe, temps sur réseau en mode PMR sans chemin puis en marche, départ au site retenu, offre avec champ non documenté, capacité et isochrones non évaluées, droit de calcul refusé, seule écriture la route mobilité, 1 280 px et 390 px (apps/web/e2e/studio05-mobilite.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-mobilite.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Scénarios de site » (ASP-L11 / J4) — section pliée par défaut, segment Sandbox rattaché à la révision enregistrée, Dessin sans segment pris en charge non évalué, conflit de révision sans second reçu, brouillon modifié refusé, aucune requête de projet ni de planche, 1 280 px et 390 px (apps/web/e2e/studio05-scenarios.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-scenarios.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Variantes dessinées, révisions remesurées » — sur le vrai serveur, variante dessinée dans le repère de la zone d'étude, contour repris d'une Planche située, source sans position non évaluée, mesure à l'enregistrement, révision passée remesurée sans réécrire l'ancien résultat, FR 1280 et EN 390 (apps/web/e2e/studio05-variantes-dessinees.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-variantes-dessinees.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-cadrer.mjs 2>&1 | tee -a e2e.log
       - name: Recette transversale Studio 06 (ECO-L09) — autonomie sans projet ni site, poste incomplet (total partiel, couverture n/m), affichage sans recalcul ni écriture, reprise après rechargement (document réenregistré identique), concurrence de deux onglets (409 sans écrasement), révocation d'une source (indisponible, 422, retrait), publier puis modifier (publication figée, révision postérieure signalée, nouvelle publication distincte), API Studio 06 hors cache du service worker, 1 280 px et 390 px (apps/web/e2e/studio06-transversale.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-transversale.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 rattachement à un projet (ECO-L08d) — projets lus seulement à la demande, projets modifiables seuls proposés, avis de rattachement définitif, refus 422 project_not_accessible sans révision, rattachement relu en lecture avec sa révision après rechargement, 1 280 px et 390 px (apps/web/e2e/studio06-rattachement.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-rattachement.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Publier » (L08c) — projet relu dans Cadrer, publication et situation, transmission proposée avec la conclusion, étude autonome fermée à la transmission, administration des transmissions (double authentification, références et empreintes sans montant, conclusion occultée, approbation, présence du retrait ; geste de retrait éprouvé en DB-3), aucun onglet coupé, FR 1 280 px, EN 390 px et FR 390 px (apps/web/e2e/studio06-publier.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-publier.mjs 2>&1 | tee -a e2e.log
@@ -3363,27 +3368,27 @@ jobs:
           set -o pipefail
           node apps/web/e2e/atelier-verrou-concurrence.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 révisions — consulter une révision passée en lecture seule (sections pliées, comparaison avec la révision actuelle), repartir de cette révision (confirmation, Renoncer sans écriture, modifications non enregistrées refusées, révision créée et provenance affichée, refus du serveur sans révision, réponse perdue avant et après création relue au serveur, même demande rejouée), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-revisions.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-revisions.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 sections pliables — sections pliées par défaut (seule « Étude » ouverte sur une étude vide, sans style bloquant), résumés exacts et entiers à 390 px, barre des scénarios au-dessus d'Analyser, pliage sans requête ni changement du contenu, ouverture gardée d'un onglet à l'autre, enregistrement refusé (section ouverte, « Bloquant » en mots, champ pointé et aria-invalid), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-sections.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-sections.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Lire dans GeoData » (STU-369) — rien de coché ni de qualifié d'avance, valeur absente à case inactive, nature et période manquantes pointées sans reprise, source et date de lecture affichées, référence lue dans le document enregistré, source sans droit de calcul refusée, FR et EN, 1 280 px et 390 px (apps/web/e2e/studio06-geodata.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-geodata.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, même demande rejouée après une réponse perdue, édition bloquée pendant la reprise d'une révision puis contenu repris envoyé, deux conflits (Remplacer par la mienne, Reprendre sa version) sans écriture avant le choix, icône du bouton « Rattacher à un projet » alignée, confirmation avant « Nouvelle étude » et « Ouvrir » (enregistrer d'abord, abandonner, annuler), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-saisie-gardee.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Administration des transmissions » — double authentification, suite de la liste, sections pliées, rapport réservé aux comptes qui lisent le projet, motif obligatoire pour refuser ou retirer, approbation, quatre yeux, source retirée, décision concurrente, cibles de 44 px, FR et EN à 1 280 et 390 px (apps/web/e2e/studio05-transmissions-admin.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'studio' }}
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-transmissions-admin.mjs 2>&1 | tee -a e2e.log
