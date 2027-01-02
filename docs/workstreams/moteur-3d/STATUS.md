@@ -9,10 +9,9 @@ Mis à jour : 2027-01-01 (UTC).
 - **Sol de la Planche** : il reçoit maintenant les ombres quand « Au sol » est coché, sans dessin de plus (41 avant et après sur P.118) ;
   image identique au pixel sans ombres, ou « Au sol » décoché.
 
-## Ombres capturées dans une session de dessin (01.01.2027)
+## Session de dessin (01.01.2027)
 
-- **Implémenté en local, non fusionné** : sans Emplacement annoncé à l'ouverture, un participant reçoit un groupe vide à la place ;
-  l'hôte garde le tracé, quoi qu'un participant efface, groupe ou éclate. Recette `planche-ombres-session`.
+- Session de dessin : suivi des numéros et messages de refus. Recette `planche-ombres-session`.
 
 ## Critères d'acceptation (01.01.2027)
 
