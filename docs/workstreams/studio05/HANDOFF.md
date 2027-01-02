@@ -2,6 +2,10 @@
 
 Mis à jour : 2027-01-02 (UTC).
 
+## Écarts entre la maquette et l'application (02.01.2027)
+
+- **Document ajouté, en PR, non fusionné** : [relevé des écarts](RECETTE/ECARTS-MAQUETTE.md) ; il constate et recommande, aucun écran n'est changé par lui.
+
 ## Reprise du second paquet — 2027-01-02
 
 PR #979, après la fusion de #975 (`cd435b951`) : remises vers un dossier de conception (04), contours des variantes insérés

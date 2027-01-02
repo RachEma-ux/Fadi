@@ -18,7 +18,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import {
-  blocAnonymise, motifFicheConnecteur, USAGES_OSM_LECTURE, type LectureFicheConnecteur, COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseValide, entreeCatalogueOsm,
+  blocAnonymise, debutJourSuisse, motifFicheConnecteur, USAGES_OSM_LECTURE, type LectureFicheConnecteur, COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseValide, entreeCatalogueOsm,
   MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, objetsDansEmprise, reponseObjetsEmpriseOsm, type CoucheOsm, type EmpriseOsm, type FiltreClasse,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel } from "../../lib/geodata/acces.js";
@@ -30,8 +30,6 @@ export const osmEmpriseRouter = Router();
 
 const bboxSchema = z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v))));
 const demande = z.strictObject({ bbox: bboxSchema, mode: z.enum(["vue", "bloc"]).default("vue") });
-
-const DEBUT_JOUR = (t: Date) => new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
 
 osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
   const couche = COUCHES_OSM.find((c) => c === req.params["couche"]);
@@ -51,7 +49,7 @@ osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
   const objets = objetsDansEmprise(lues, bloc.emprise);
   // Compteur affiché : les requêtes de l'espace seul ; le quota du fournisseur (tous espaces) n'est dit que lorsqu'il
   // est atteint, par le motif des mailles concernées.
-  const faites = await stockage.requetesEspaceDepuis(DEBUT_JOUR(new Date()));
+  const faites = await stockage.requetesEspaceDepuis(debutJourSuisse(new Date()));
   // État lu pour cet appel (budget, mailles, fiche) : jamais mis en cache par le navigateur ni un intermédiaire.
   res.set("Cache-Control", "no-store");
   res.json({

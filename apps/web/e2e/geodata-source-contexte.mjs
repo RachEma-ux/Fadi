@@ -47,6 +47,8 @@ const reponses = {
   "/geodata/api/registre/referentiels": { regroupements: null, referentiels: [] }, "/geodata/api/registre/selection": { regroupements: null },
 };
 
+const PLACES = "/geodata/api/sites-zones";
+
 async function intercepter(contexte, r, attente) {
   // Compter dès l'émission (y compris les requêtes ensuite annulées), pas seulement les réponses.
   contexte.on("request", req => {
@@ -73,6 +75,8 @@ async function intercepter(contexte, r, attente) {
           await attente;
           return route.fulfill({ json: { sites: [site], garde: { actif: true, motif: "SU7" } } });
         }
+        // Place du site par rapport aux zones (E65) : l'espace témoin n'a aucune zone, la réponse exacte du service.
+        if (pathname === PLACES && !search) return route.fulfill({ json: { places: { [site.id]: { etat: "sans-zone" } } } });
         if (pathname === "/geodata/api/tableau-de-bord") {
           return route.fulfill({ status: 404, json: { error: "not_found", message: "Aucun tableau de bord en base pour ce pays." } });
         }
@@ -213,6 +217,7 @@ async function scenario(langue, mobile) {
     await L("[data-gd-onglet-page=source]").click();
     await section.waitFor();
     assert.ok(r.lectures.includes("/geodata/api/sites") && await bouton.isDisabled(), "Statut du site en attente, cadrage désactivé");
+    assert.ok(!r.lectures.includes(PLACES), "Aucune place demandée tant que le site n'est pas lu");
     assert.ok(!await moteur.getAttribute("data-gd-site-prive-carte"));
     r.attributionEnAttente = await verifierAttribution();
     communiquerSite();
@@ -329,6 +334,7 @@ async function scenario(langue, mobile) {
     const retour = await camera();
     assert.deepEqual(retour.slice(0, 2), publique.slice(0, 2), "Centre public effectivement rétabli");
     assert.equal(retour[2], publique[2] + 1);
+    assert.equal(r.lectures.filter(l => l === PLACES).length, 1, "Place des sites demandée une seule fois");
     r.phase = "terminé";
   } catch (e) {
     r.erreurs.push(String(e.stack ?? e));

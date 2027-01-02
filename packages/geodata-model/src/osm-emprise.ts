@@ -542,7 +542,7 @@ export interface MailleLueOsm {
   readonly etat: "lue" | "non-evaluee";
   readonly motif: string | null;
   readonly lueLe: string | null;
-  /** Dernière tentative de lecture : « Quota du jour » ne vaut que pour le jour (UTC) de cette tentative. */
+  /** Dernière tentative de lecture : « Quota du jour » ne vaut que pour le jour (heure suisse) de cette tentative. */
   readonly tenteeLe?: string | null;
   readonly baseOsm: string | null;
   /** Empreinte de la fiche de connecteur en vigueur à la lecture de la maille. */
@@ -554,10 +554,24 @@ export type ReponseObjetsOsm =
   | { readonly statut: 200; readonly corps: Record<string, unknown> }
   | { readonly statut: 400 | 404 | 409 | 413; readonly code: string; readonly message: string; readonly extra: Record<string, unknown> };
 
-/** Motif gardé avec une maille, tant qu'il est vrai : le quota se renouvelle à minuit UTC, comme son décompte. */
+/** Date civile suisse (AAAA-MM-JJ) d'un instant. */
+const jourSuisse = (t: Date): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+
+/**
+ * Début du jour en heure suisse : le quota commun du fournisseur est compté depuis cet instant et repart à minuit, heure
+ * suisse. L'heure change à 2 h ou 3 h, jamais à minuit : l'écart avec UTC y est toujours d'une ou deux heures.
+ */
+export function debutJourSuisse(t: Date): Date {
+  const jour = jourSuisse(t);
+  const ete = new Date(Date.parse(`${jour}T00:00:00Z`) - 2 * 3_600_000);
+  return jourSuisse(ete) === jour ? ete : new Date(ete.getTime() + 3_600_000);
+}
+
+/** Motif gardé avec une maille, tant qu'il est vrai : le quota se renouvelle à minuit, heure suisse, comme son décompte. */
 function motifEnVigueur(m: MailleLueOsm | undefined, maintenant: Date): string {
   if (!m?.motif) return MOTIFS_OSM.nonLue;
-  if (m.motif === MOTIFS_OSM.budget && m.tenteeLe?.slice(0, 10) !== maintenant.toISOString().slice(0, 10)) return MOTIFS_OSM.nonLue;
+  if (m.motif === MOTIFS_OSM.budget && (!m.tenteeLe || jourSuisse(new Date(m.tenteeLe)) !== jourSuisse(maintenant))) return MOTIFS_OSM.nonLue;
   return m.motif;
 }
 

@@ -15,6 +15,7 @@ import { adoptStep } from "../../lib/mutations";
 import { accesMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, operationLieeSession, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
 import { NOMBRES } from "../../lib/i18n";
+import { ConserverCleMaptiler } from "../../components/ConserverCleMaptiler";
 
 const fmt = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 export const IDENTITE_NON_VERIFIEE = "Identité du compte non vérifiée auprès du serveur : rien n’est demandé à MapTiler ni enregistré. Réessayez.";
@@ -40,9 +41,7 @@ export function MapTilerKeyDialog({ onClose, onReady }: { onClose: () => void; o
         Clé API
         <input id="h7-map-key" type="password" autoComplete="off" placeholder="Clé MapTiler" value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
-      <label className="h7-checkbox">
-        <input id="h7-remember-key" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Conserver dans le stockage local du navigateur
-      </label>
+      <ConserverCleMaptiler id="h7-remember-key" coche={remember} onChange={setRemember} />
       <div className="h7-actions">
         <button
           type="button"

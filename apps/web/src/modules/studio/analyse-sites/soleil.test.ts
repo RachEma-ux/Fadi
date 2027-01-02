@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { courseSite, instantsCivils, type MasqueRecepteur } from "./soleil";
+import { joursCivils } from "./course-affichage";
+import { anneeSite, courseSite, dureeSoleil, instantsCivils, type MasqueRecepteur } from "./soleil";
 
 const site={latitude:39.742476,longitude:-105.1786,nord:0};
 const debut=Date.parse("2003-10-17T19:30:30Z");
@@ -75,5 +76,24 @@ describe("Provenance et échantillonnage",()=>{
     expect(()=>courseSite(site,debut,debut+minute,1.5)).toThrow(RangeError);
     expect(()=>courseSite(site,debut,debut+26*60*minute,60)).toThrow(RangeError);
     expect(()=>courseSite({...site,nord:Number.NaN},debut,debut+minute,1)).toThrow(RangeError);
+  });
+  it("l’année est la somme de ses journées civiles, changements d’heure compris",()=>{
+    const jours=joursCivils(2026,"Europe/Zurich")!;
+    expect(jours.map(j=>(j.fin-j.debut)/(60*minute)).filter(h=>h!==24)).toEqual([23,25]);
+    expect([jours[0]!.mois,jours[31]!.mois,jours[364]!.mois,jours.length]).toEqual([1,2,12,365]);
+    const annee=anneeSite(site,jours,60,masque(false));
+    const juin=jours.filter(j=>j.mois===6).map(j=>courseSite(site,j.debut,j.fin,60,masque(false)));
+    expect(annee.mois[5]).toEqual({mois:6,minutesSoleil:juin.reduce((t,c)=>t+dureeSoleil(c),0),minutesExposees:juin.reduce((t,c)=>t+c.minutesExposees!,0)});
+    expect(annee.minutesSoleil).toBe(annee.mois.reduce((t,m)=>t+m.minutesSoleil,0));
+    expect(annee.minutesExposees).toBe(annee.minutesSoleil);
+    expect(anneeSite(site,jours,60,masque(true)).minutesExposees).toBe(0);
+    expect(anneeSite(site,jours,60).minutesExposees).toBeNull();
+    // Au pôle, l'azimut n'existe pas : des obstacles saisis ne donnent ni zéro ni durée.
+    const pole=anneeSite({...site,latitude:90},jours,60,masque(true));
+    expect([pole.minutesExposees,...pole.mois.map(m=>m.minutesExposees)].every(v=>v===null)).toBe(true);
+    expect(joursCivils(2026,"bad/zone")).toBeNull();
+  });
+  it("la durée du soleil pondère le dernier pas partiel",()=>{
+    expect(dureeSoleil(courseSite(site,debut,debut+13*minute,10))).toBe(13);
   });
 });

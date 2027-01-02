@@ -49,10 +49,12 @@ describe("SU-6b — récits et fichier", () => {
     expect(ok(lireFichierChamps(fichierChamps([couche("t", "r1", "v1")], [recit("r", "1", [{ id: "t", revision: "r1" }])])))).toMatchObject({ version: "1" });
   });
 
-  it("fichier livré : valide et vide (aucun champ réel tant qu'aucune source qualifiée n'en publie)", () => {
+  it("fichier livré : valide, sans aucune valeur recopiée ; ses champs sont décrits par la source qui les publie", () => {
     const f = lireFichiersChamps(DOSSIER);
     expect(f.map((x) => x.chemin)).toEqual(["champs/champs.json"]);
-    expect(ok(lireFichierChamps(JSON.parse(f[0]!.contenu.toString("utf8"))))).toEqual({ version: "1", couches: [], recits: [] });
+    const livre = ok(lireFichierChamps(JSON.parse(f[0]!.contenu.toString("utf8"))));
+    expect(livre).toMatchObject({ couches: [], recits: [] });
+    expect(livre.couchesDeVersion.map((c) => [c.id, c.nature, c.pas.length])).toEqual([["pluie-annuelle-2024", "estimated", 1], ["pluie-mensuelle-2025", "estimated", 12], ["vent-moyen-100m", "modelled", 1]]);
   });
 });
 

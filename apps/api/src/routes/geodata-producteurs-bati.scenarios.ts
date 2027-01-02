@@ -210,6 +210,21 @@ export const scenariosBati: Scenario[] = [
     assert.deepEqual(await lire(), { etat: "abandonne" });
   } },
 
+  { nom: "navigateur parti entre deux requêtes d'un calcul : la base laisserait passer la suivante, elle n'est pas envoyée", executer: async () => {
+    const { calculBorne } = await import("../lib/geodata/calcul-borne.js");
+    const reponse = Object.assign(new EventEmitter(), { destroyed: false });
+    let menees = 0;
+    const issue = await calculBorne(randomUUID(), reponse, async (client) => {
+      await client.query("SELECT 1"); menees++;
+      reponse.emit("close");
+      // L'annulation arrive en base pendant que la connexion n'exécute rien : PostgreSQL l'oublie.
+      await new Promise((suite) => setTimeout(suite, 300));
+      await client.query("SELECT 2"); menees++;
+    });
+    assert.deepEqual(issue, { etat: "abandonne" });
+    assert.equal(menees, 1);
+  } },
+
   { nom: "4 500 bâtiments noyés dans une grande table sont mesurés dans le délai, par l'index", executer: async (pool) => {
     const { couche, lireZone } = await terrain(pool, 11);
     // Zone de 200 unités : 67 rangées de 67 maisons accolées ; plus loin, neuf fois plus d'objets d'une autre couche.

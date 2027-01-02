@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { libelleSurface, pointGeographique, type PointGeographique } from "@parcours/geodata-model";
 import { SectionEtudes, type Pliage } from "./SectionEtudes";
-import { tamponAuPoint, type TamponCarte } from "../etat/selection-mesures";
-
-const nombre = (v: string): number => /^[-+]?\d+(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(",", ".")) : NaN;
+import { nombreSaisi as nombre, tamponAuPoint, type TamponCarte } from "../etat/selection-mesures";
 
 export function TamponPonctuel(p: {
   readonly centreCarte?: PointGeographique | null | undefined;

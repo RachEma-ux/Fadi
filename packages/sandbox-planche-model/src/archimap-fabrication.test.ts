@@ -5,10 +5,11 @@
  */
 import { describe, expect, it } from "vitest";
 import * as contoursDecoupe from "./contours-decoupe.js";
+import { calques3dm, type TraceDecoupe } from "./decoupe-strates.js";
+import { stratesDuRelief } from "./strates-relief.js";
 import { analyserDecoupe, dxfContours, svgContours, tailleDecoupeMm, type Point2 } from "./contours-decoupe.js";
 import { exporterStlImpression, maillageFerme } from "./echanges.js";
 import { contoursGabarit, dxfGabarit, mettreAPlat, svgGabarit } from "./fabrication.js";
-import * as reliefSolide from "./relief-solide.js";
 import { solideDuRelief, tailleImprimeeRelief, type GrilleRelief } from "./relief-solide.js";
 import { creerGroupeDepuisFaces, modeleVide } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
@@ -65,14 +66,18 @@ describe("L01 · découpe laser", () => {
     expect(analyse.bandeM! * 1000 / 500).toBeCloseTo(20, 6);
   });
 
-  it("manque : la largeur du trait laser ne décale aucun contour, le tracé est au nu de la pièce", () => {
+  it("les contours d’une couche restent au nu de la pièce, la compensation concerne le relief en strates", () => {
     const x = polylignes(dxfContours(analyse.contours, 500, "Témoin")).flatMap((e) => e.x);
     expect([Math.min(...x), Math.max(...x)]).toEqual([0, 200]);
     expect(Object.keys(contoursDecoupe).filter((n) => /trait|kerf|saign/i.test(n))).toEqual([]);
   });
 
-  it("manque : aucune découpe du relief en strates d'une épaisseur de matière", () => {
-    expect(Object.keys({ ...reliefSolide, ...contoursDecoupe }).filter((n) => /strate|courbe|niveau/i.test(n))).toEqual([]);
+  it("découpe un relief synthétique suivant l’épaisseur de matière saisie", () => {
+    const grille = Array.from({ length: 5 }, (_, y) => Array.from({ length: 5 }, (_, x) => ({ x, y, z: x === 2 && y === 2 ? 2 : 0 })));
+    const resultat = stratesDuRelief(grille, 1);
+    if (!resultat.ok) throw new Error(resultat.motif);
+    expect(resultat.strates.map((s) => s.numero)).toEqual([1, 2]);
+    expect(resultat.strates.every((s) => s.contours.some((c) => c.classe === "exterieure"))).toBe(true);
   });
 });
 
@@ -104,7 +109,18 @@ describe("L08 · opérations de découpe séparées", () => {
     expect(polylignes(dxfGabarit(plat.modele, plat.definition)).map((e) => e.calque)).toEqual(["DECOUPE_EXTERIEURE"]);
   });
 
-  it("manque : aucun export 3DM ni SKP", async () => {
-    expect(Object.keys(await import("./index.js")).filter((n) => /3dm|rhino|skp/i.test(n))).toEqual([]);
+  it("prépare trois calques distincts pour le 3DM; l’export SKP reste absent", async () => {
+    const traces: TraceDecoupe[] = contoursGabarit(modele, g.definition).map((c) => {
+      if (c.classe !== "exterieure" && c.classe !== "interieure" && c.classe !== "gravure") throw new Error(c.classe);
+      return { classe: c.classe, points: c.points.map(({ x, y }) => ({ x: x * 1000, y: y * 1000 })), ferme: true };
+    });
+    const calques = calques3dm(traces);
+    expect(calques.map((c) => c.nom)).toEqual(["DECOUPE_EXTERIEURE", "DECOUPE_INTERIEURE", "GRAVURE"]);
+    expect(calques.every((c) => c.courbes.length === 1 && c.courbes[0]!.points.length >= 4)).toBe(true);
+    calques.forEach((calque, i) => {
+      const x = calque.courbes[0]!.points.map((p) => p.x);
+      expect(Math.max(...x) - Math.min(...x)).toBeCloseTo([400, 50, 100][i]!, 3);
+    });
+    expect(Object.keys(await import("./index.js")).filter((n) => /skp/i.test(n))).toEqual([]);
   });
 });

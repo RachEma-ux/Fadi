@@ -17,11 +17,14 @@ import { categoriesRouter } from "./categories.js";
 import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
 import { synthesesRouter } from "./syntheses.js";
 import { champsRouter } from "./champs.js";
+import { recitsCompteRouter } from "./recits-compte.js";
 import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
+import { stylesRouter } from "./styles.js";
 import { consultationRouter } from "./consultation.js";
 import { contextePointRouter } from "./contexte-point.js";
 import { disponibiliteRouter } from "./disponibilite.js";
+import { correspondancesRouter } from "./correspondances.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
@@ -97,9 +100,12 @@ geodataRouter.use(sourceRetenuesRouter);
 geodataRouter.use(acquisitionsRouter);
 // Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.
 geodataRouter.use(disponibiliteRouter);
+geodataRouter.use(correspondancesRouter);
 geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
+// Récits enregistrés par compte (GWS-521) : privés, révision figée à chaque enregistrement.
+geodataRouter.use(recitsCompteRouter);
 geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);
@@ -112,6 +118,8 @@ geodataRouter.use(synthesesRouter());
 geodataRouter.use(cartesRouter);
 // Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
 geodataRouter.use(colorgramRouter);
+// Styles de couche gardés par compte (GEO-050, GEO-051).
+geodataRouter.use(stylesRouter);
 geodataRouter.use(etudesRouter);
 geodataRouter.use(decoupageGdeRouter);
 // GDE-L05 : exports de diagramme avant les routes génériques `/diagrammes/:id/:numero`.

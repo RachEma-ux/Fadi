@@ -14,7 +14,7 @@ const afficher = (niveau: string | null, versionPlusRecente: boolean) => {
   const disponibilite = { limites: { etat: "disponible", versionPlusRecente } } as unknown as Record<string, Disponibilite>;
   const rien = vi.fn();
   return renderToStaticMarkup(<PanneauCouches composition={composition} couches={new Map([["limites", couche]])} disponibilite={disponibilite} palette={[]}
-    onVisibilite={rien} onOpacite={rien} onEtiquettes={rien} onDeplacer={rien} onRetirer={rien} onPalette={rien} onLegende={rien} onStyle={rien} onTable={rien} />);
+    onVisibilite={rien} onOpacite={rien} onEtiquettes={rien} onDeplacer={rien} onRetirer={rien} onPalette={rien} onLegende={rien} onStyle={rien} onTable={rien} onDessin={rien} onStyleGarde={rien} onAnnonce={rien} />);
 };
 
 describe("Version antérieure des limites gardée par une carte (GWS-038)", () => {

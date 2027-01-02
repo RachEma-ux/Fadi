@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { formatNombre, type ContextePoint as Contexte, type LectureContexte, type SourceContextePoint } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import { api, ErreurGeoData } from "../client";
 import { distanceFr } from "../terrain-ops";
 import { PliSite } from "./PliSite";
@@ -93,14 +94,14 @@ export function ContextePoint({ lon, lat, onEtat }: { lon: number; lat: number; 
   const [lu, setLu] = useState<{ lon: number; lat: number; e: EtatContextePoint } | null>(null);
   const [essai, setEssai] = useState(0);
   useEffect(() => {
-    let courant = true;
-    const poser = (e: EtatContextePoint) => { if (courant) { setLu({ lon, lat, e }); onEtat?.(e); } };
+    const poser = (e: EtatContextePoint) => { setLu({ lon, lat, e }); onEtat?.(e); };
     poser({ etat: "chargement" });
-    api.contextePoint(lon, lat).then(
-      (contexte) => poser({ etat: "ok", contexte }),
-      (x: unknown) => poser({ etat: "erreur", message: x instanceof ErreurGeoData ? x.message : "Lecture impossible pour l'instant." }),
-    );
-    return () => { courant = false; };
+    const calcul = calculs.lancer("contexte-point", (signal) => api.contextePoint(lon, lat, signal));
+    void calcul.issue.then((i) => {
+      if (i.etat === "ok") poser({ etat: "ok", contexte: i.valeur });
+      else if (i.etat === "erreur") poser({ etat: "erreur", message: i.erreur instanceof ErreurGeoData ? i.erreur.message : "Lecture impossible pour l'instant." });
+    });
+    return calcul.annuler;
   }, [lon, lat, essai, onEtat]);
   // Les valeurs d'un autre lieu ne restent jamais affichées, même le temps d'un rendu.
   const e: EtatContextePoint = lu && lu.lon === lon && lu.lat === lat ? lu.e : { etat: "chargement" };

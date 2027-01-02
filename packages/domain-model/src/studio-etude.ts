@@ -43,6 +43,8 @@ export const SelectionContexteStudio05Schema = z.strictObject({
     role: z.enum(["zone-etude", "contexte", "comparaison"]),
     zone: revision,
   })).max(3).refine(zones => new Set(zones.map(zone => zone.role)).size === zones.length),
+  /** Demande de la personne : une estimation déjà retirée ne revient jamais d'elle-même (STU-671). */
+  reprendreEstimation: z.literal(true).optional(),
 });
 export type SelectionContexteStudio05 = z.infer<typeof SelectionContexteStudio05Schema>;
 
@@ -55,6 +57,29 @@ export function selectionDuContexteStudio05(contexte: ContexteSiteStudio05): Sel
       : [{ role: perimetre.role, zone: perimetre.geometrie }]),
   };
 }
+
+/** Donnée réelle qui remplace le contour estimé du site : une zone GeoData choisie, ou une parcelle dont la surface est connue. */
+export function aDonneeReelle({ perimetres }: Pick<ContexteSiteStudio05, "perimetres">): boolean {
+  return perimetres.some(p => !p.estimee && (p.role === "zone-etude"
+    || (p.role === "parcelle-juridique" && (p.surfaceDeclaree !== null || p.surfaceMesuree !== null))));
+}
+
+/** STU-671 : l'estimation se retire dès que la donnée réelle est là ; les deux surfaces ne se lisent jamais ensemble. */
+export function sansEstimationRemplacee<T extends Pick<ContexteSiteStudio05, "perimetres">>(contexte: T): T {
+  return contexte.perimetres.some(p => p.estimee) && aDonneeReelle(contexte)
+    ? { ...contexte, perimetres: contexte.perimetres.filter(p => !p.estimee) } : contexte;
+}
+
+/** Ce que l'écran dit de la zone d'étude estimée d'une révision (STU-671), pour son seul propriétaire. */
+export const EstimationEtudeSchema = z.discriminatedUnion("etat", [
+  /** Remplacée par la donnée réelle ; `revision` : la dernière qui la portait seule, si l'étude en a une. */
+  z.strictObject({ etat: z.literal("retiree"), revision: z.int().positive().nullable(), enregistreeLe: z.iso.datetime().nullable() }),
+  /** La donnée réelle n'est plus là : la personne peut reprendre l'estimation. */
+  z.strictObject({ etat: z.literal("a_reprendre") }),
+  /** Révision passée dont le site a changé depuis : l'estimation qu'elle avait retenue. */
+  z.strictObject({ etat: z.literal("conservee"), m2: z.number().nonnegative().nullable(), enregistreeLe: z.iso.datetime(), nomSite: z.string().nullable() }),
+]);
+export type EstimationEtude = z.infer<typeof EstimationEtudeSchema>;
 
 export const DefinitionEtudeSchema = z.strictObject({
   format: z.literal("studio.study-definition/1"), etude: revision, espaceId: texte, proprietaireId: texte,

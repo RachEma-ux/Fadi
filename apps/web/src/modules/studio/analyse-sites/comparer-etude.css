@@ -139,16 +139,31 @@
   display: none;
 }
 
-.as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres, .as-comparaison-harmonie) {
+.as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres) {
   margin-block: 8px;
 }
 
-.as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres, .as-comparaison-harmonie) dd {
+.as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres) dd {
   margin: 0 0 8px;
 }
 
-.as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres, .as-comparaison-harmonie) dt {
+.as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres) dt {
   font-weight: 600;
+}
+
+.as-comparer-etude .as-comparaison-harmonie {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.as-comparer-etude .as-comparaison-harmonie li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.as-comparer-etude .as-comparaison-harmonie p {
+  margin: 0 0 2px;
 }
 
 .as-comparer-etude .as-comparaison-provenance > dl {

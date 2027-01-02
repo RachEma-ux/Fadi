@@ -64,6 +64,9 @@ const M = {
   rapport: "Rapport figé",
   rapportMasque: "Non lisible par ce compte",
   rapportMasqueAide: "Le rapport n’est montré qu’à un compte qui lit le projet. La décision porte sur les références et les empreintes.",
+  rapportRetire: "Plus montré",
+  rapportRetireAide: "Une référence citée ne se relit plus : le rapport n’est plus montré. La décision porte sur les références et les empreintes.",
+  conclusionRetiree: "Le texte n’est plus montré : une référence citée ne se relit plus.",
   sansTitre: "Étude sans titre",
   sources: "Sources",
   recit: "Récit",
@@ -286,6 +289,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   const d = lecture.donnees;
   const ouverte = d.etat !== "retiree";
   const blocage = d.etat === "non-validee" ? blocageApprobation(d) : d.propre && ouverte ? "four_eyes" : null;
+  const retire = d.references === "source_reference_unavailable" || d.references === "recit_reference_unavailable";
   const reference = gabarit(T.reference, d.etude, d.publication, d.revision);
   return (
     <section className="panel admin-t06-detail" aria-labelledby="admin-t05-detail" data-admin-t05-detail={d.id} data-etat={d.etat}>
@@ -309,13 +313,13 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
       <Section nom="conclusion" titre={M.conclusion} resume={d.conclusions.length === 0 ? M.rien : M.conclusionJointe}>
         {d.conclusions.length === 0 ? <p>{M.sansConclusion}</p> : d.conclusions.map((c) => (
           <div key={c.id}>
-            {c.texte !== null ? <p translate="no">{c.texte}</p> : <p>{M.conclusionMasquee}</p>}
-            <p className="admin-t05-valeur"><span>{M.empreinteConclusion}</span><Copier valeur={c.empreinte} quoi={M.empreinteConclusion} /></p>
+            {c.texte !== null ? <p translate="no">{c.texte}</p> : <p>{retire ? M.conclusionRetiree : M.conclusionMasquee}</p>}
+            {c.empreinte !== null && <p className="admin-t05-valeur"><span>{M.empreinteConclusion}</span><Copier valeur={c.empreinte} quoi={M.empreinteConclusion} /></p>}
           </div>
         ))}
       </Section>
-      <Section nom="rapport" titre={M.rapport} resume={!d.rapport ? M.rapportMasque : d.rapport.cadre.nom ? <span translate="no">{d.rapport.cadre.nom}</span> : M.sansTitre}>
-        {d.rapport ? <Rapport r={d.rapport} /> : <p>{M.rapportMasqueAide}</p>}
+      <Section nom="rapport" titre={M.rapport} resume={!d.rapport ? (retire ? M.rapportRetire : M.rapportMasque) : d.rapport.cadre.nom ? <span translate="no">{d.rapport.cadre.nom}</span> : M.sansTitre}>
+        {d.rapport ? <Rapport r={d.rapport} /> : <p>{retire ? M.rapportRetireAide : M.rapportMasqueAide}</p>}
       </Section>
       {ouverte && (
         <Section nom="decision" titre={M.decision} fixe={d.etat === "non-validee"} resume={d.propre ? M.decisionFermee : d.etat === "approuvee" ? M.decisionRetrait : M.decisionAPrendre}>

@@ -160,7 +160,6 @@ export const presentationNative = {
   objetsAffiches: "Objets affichés {0} sur {1}",
   synthetique: "Jeu synthétique : valeurs de démonstration, sans portée réelle.",
   provisoire: "Source provisoire, non qualifiée : valeurs à ne pas diffuser ni retenir pour une décision.",
-  nonDisponible: "n. d.",
   chargement: "Lecture des valeurs retenues.",
   erreur: "Certaines valeurs retenues ne peuvent pas être relues.",
   territoireNonConfirme: "Le périmètre des données retenues ne permet pas de confirmer le territoire sélectionné.",

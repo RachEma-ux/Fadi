@@ -261,6 +261,28 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect((await b.client.get(`${etudes}/${id}/apercu-publication/1`)).status).toBe(404);
   });
 
+  it("relit les références du récit à l'impression, sans rien écrire ; l'étude d'un autre compte reste introuvable (STU-674)", async () => {
+    const a = await compte("asp-relecture");
+    const { site, zone } = await siteEtZone(a.client);
+    const cree = await a.client.post(etudes).send({
+      creationId: randomUUID(), selectionContexte: { site, zones: [] },
+      configuration: { ...configuration("Récit relu"), recit: [{
+        format: "studio05-recit/2", id: "c-1", titre: "", legende: "", mode: "Territorial / SIG", vue: "Plan 2D",
+        reference: { genre: "situation", zone: { id: zone.id, revision: Number(zone.revision) } },
+      }] },
+    });
+    expect(cree.status).toBe(201);
+    const chemin = `${etudes}/${cree.body.id}/relecture-impression/`;
+    expect((await a.client.post(chemin + "1").send({})).body).toMatchObject({ cartes: 1, perimees: [] });
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision),
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.02, 2], [1.02, 2.01], [1, 2.01], [1, 2]]] } })).status).toBe(200);
+    const relue = await a.client.post(chemin + "1").send({});
+    expect([relue.status, relue.body.perimees]).toEqual([200, [expect.objectContaining({ carte: "c-1", genre: "situation" })]]);
+    expect((await a.client.get(`${etudes}/${cree.body.id}`)).body.revision).toBe(1);
+    expect((await a.client.post(chemin + "2").send({})).status).toBe(404);
+    expect((await (await compte("asp-relecture-autre")).client.post(chemin + "1").send({})).status).toBe(404);
+  });
+
   it("publie une révision exportable d'une étude rattachée, la rejoue, et ne la modifie jamais", async () => {
     const a = await compte("asp-l14b-auteur");
     const pa = await projet(a.client, "P.146");
@@ -568,9 +590,28 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     // Une source retirée de l'export bloque l'approbation (QA-28).
     const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
     await droits(false);
+    // Lecteur par lecteur : le rapport n'est plus servi à personne ; l'administrateur garde les références et la décision.
+    const parAdmin = async () => (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body;
+    const parAuteur = await a.client.get(`${etudes}/${id}/publications/${pid}`);
+    expect([parAuteur.status, parAuteur.body.error]).toEqual([422, "source_reference_unavailable"]);
+    const lecteurs: [string, () => Promise<unknown>][] = [
+      ["lit et exporte", () => exportAccordeEnBase(pa, admin.id, true)],
+      ["lit sans exporter", () => exportAccordeEnBase(pa, admin.id, false)],
+      ["hors du projet", () => retirerPartageEnBase(pa, admin.id)],
+    ];
+    for (const [lecteur, poser] of lecteurs) {
+      await poser();
+      const vue = await parAdmin();
+      expect(vue, lecteur).toMatchObject({ id: t.body.id, etat: "non-validee", publicationFigee: null, limite: null, referencesCourantes: "source_reference_unavailable", empreinte: entiere.empreinte });
+      expect(vue.etudes, lecteur).toHaveLength(1);
+      expect(Object.keys(vue.conclusions[0]).sort(), lecteur).toEqual(["id", "source"]);
+      expect(JSON.stringify(vue), lecteur).not.toContain("Conclusion de recette.");
+    }
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: true });
     const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
     expect([bloquee.status, bloquee.body.error]).toEqual([422, "source_reference_unavailable"]);
     await droits(true);
+    expect((await parAdmin()).publicationFigee.rapport.conclusion).toBe("Conclusion de recette.");
 
     const ok = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: "Relu." });
     expect([ok.status, ok.body]).toEqual([200, { id: t.body.id, decision: "s05-" + t.body.id, etat: "approuvee" }]);

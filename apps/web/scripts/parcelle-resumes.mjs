@@ -22,6 +22,7 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exem
   // Projet sans parcelle : rien n'est ouvert, donc ni référentiel, ni source, ni couche à annoncer.
   const vide = !saisies.length && !nombreParcelles;
   const voies = parcelle.frontage?.roads ?? [];
+  const aConfirmer = voies.some((v) => ["frontage-s01", "frontage-imported-118"].includes(v.id) && v.confirmed !== true);
   const distances = [
     ...voies.flatMap((v) => [v.regulatory?.axis, v.regulatory?.alignment]),
     ...(parcelle.frontage?.customDistances ?? []).map((d) => d.regulatory),
@@ -44,7 +45,7 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exem
     "design-source-panel": vide ? ABSENT : manque.length ? `À confirmer : ${manque.join(" et ")}` : "Référentiel et source renseignés",
     "fold-reference": vide ? ABSENT : parcelle.crs === "EPSG:2154" ? "Lambert-93 · EPSG:2154" : "Lambert Nord Maroc · EPSG:26191",
     "fold-vertices": !saisies.length ? ABSENT : `${accord(saisies.length, "borne", "bornes")} · ${mesures ? "contour fermé" : "contour non valide"}`,
-    "fold-frontage": voies.length ? accord(voies.length, "voie riveraine", "voies riveraines") : ABSENT,
+    "fold-frontage": voies.length ? `${accord(voies.length, "voie riveraine", "voies riveraines")}${aConfirmer ? " · à confirmer" : ""}` : ABSENT,
     "fold-regulatory": distances ? accord(distances, "distance réglementaire renseignée", "distances réglementaires renseignées") : ABSENT,
     "fold-draw": mesures ? "Contour tracé sur la carte" : ABSENT,
     "fold-display": vide ? ABSENT : `${accord(affichees, "couche affichée", "couches affichées")} sur ${couches.length}`,
@@ -61,10 +62,10 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exem
 /** Pose les lignes de résumé et les tient à jour ; exécutée dans la portée de l'outil (`captureFile`, `result`…). */
 const POSE = `    // Résumé d'une ligne sous le titre de chaque section pliable (parcelle-resumes.mjs) : état réel, sinon « Non évalué ».
     const resumesParcelle=${resumesParcelle.toString().replace(/\n/g, "\n    ")};
-    const lignesResume=new Map();
+    const lignesResume=new Map(),ecrits=new Map(); // ecrits : dernier texte posé, que l'affichage soit traduit ou non
     for(const pli of $('coordinates').querySelectorAll('details[data-panel-fold]')){const entete=pli.querySelector(':scope > summary'),titre=document.createElement('span'),ligne=document.createElement('span');titre.className='fold-titre';ligne.className='fold-resume';titre.append(entete.firstElementChild,ligne);entete.prepend(titre);lignesResume.set(pli.id,ligne);}
     let resumeEnAttente=0;
-    function ecrireResumes(){resumeEnAttente=0;let textes;try{textes=resumesParcelle({parcelle:captureFile(),mesures:result?{surface:result.area,perimetre:result.perimeter}:null,site:window.__parcelSiteInfo,nombreParcelles:fileManager?.count()??0,exemple:!!fileManager?.exempleOuvert?.()});}catch{textes={};}for(const [id,ligne] of lignesResume){const texte=textes[id]??'Non évalué';if(ligne.textContent!==texte){ligne.textContent=texte;ligne.title=texte;}}}
+    function ecrireResumes(){resumeEnAttente=0;let textes;try{textes=resumesParcelle({parcelle:captureFile(),mesures:result?{surface:result.area,perimetre:result.perimeter}:null,site:window.__parcelSiteInfo,nombreParcelles:fileManager?.count()??0,exemple:!!fileManager?.exempleOuvert?.()});}catch{textes={};}for(const [id,ligne] of lignesResume){const texte=textes[id]??'Non évalué';if(ecrits.get(id)!==texte){ecrits.set(id,texte);ligne.translate=!['open-file-panel','site-info-panel'].includes(id)||texte==='Non évalué'||texte.startsWith('Exemple · ');ligne.textContent=texte;ligne.title=texte;}}}
     const planifierResumes=()=>{if(!resumeEnAttente)resumeEnAttente=setTimeout(ecrireResumes,60);};
     for(const type of ['input','change','click'])$('coordinates').addEventListener(type,planifierResumes);
     new MutationObserver(planifierResumes).observe($('coordinates'),{childList:true,characterData:true,subtree:true});

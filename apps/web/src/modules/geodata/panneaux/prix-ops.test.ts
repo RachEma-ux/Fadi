@@ -9,13 +9,30 @@ import type { LignePrixRecue } from "../client";
 import {
   choixComparaison, filtrerLignesPrix, formaterDatePrix, formaterEcartPrix, formaterMontantPrix, formaterNombrePrix, formaterPeriodePrix, formaterTendancePrix, formaterUnitePrix,
   libelleCohorte, libelleDimension, libelleEtatPrix, libelleMotifPrix, libelleStatutSource, libelleTypeBien, LIBELLES_DIMENSION_COMPARAISON, LIBELLES_ETAT_PRIX, LIBELLES_TYPE_BIEN,
-  libelleMotifComparaison, LIBELLES_MOTIF_COMPARAISON, LIBELLES_MOTIF_PRIX, lignesVillePrix, peutExporterPrix, quartiersParTransaction, statutSourceUtilisable, symboleEtatPrix, TEXTES_PRIX, tonEtatPrix, totalExclusions, trierLignesPrix, triSuivant,
+  libelleMotifComparaison, LIBELLES_MOTIF_COMPARAISON, LIBELLES_MOTIF_PRIX, lignesVillePrix, peutExporterPrix, quartiersParTransaction, rappelRevuePrix, statutSourceUtilisable, symboleEtatPrix, TEXTES_PRIX, tonEtatPrix, totalExclusions, trierLignesPrix, triSuivant,
 } from "./prix-ops";
 
 /** Lignes fabriquées pour les tests (libellés fictifs, aucune donnée réelle). */
 const ligne = (x: Partial<LignePrixRecue> & Pick<LignePrixRecue, "libelleGeo">): LignePrixRecue => ({
   versionId: "v1", niveauGeo: "quartier-commercial", codeRattache: null, etatRattachement: "non-rattache", typeBien: "appartement", transaction: "vente",
   nombreAnnonces: 10, prixMedian: { valeur: 1000, approximatif: false, texte: "1 000" }, prixM2: { valeur: 10, texte: "10" }, unite: "MAD", uniteM2: "MAD/m2", tendance90j: null, ...x,
+});
+
+describe("Prix immobiliers, rappel de la revue des droits (X-145, GWS-488)", () => {
+  const s = (revueAvant: string | null, statut = "active") => ({ statut, revueAvant });
+  it("rien avant 21 jours, l'échéance la plus proche ensuite, rien une fois les prix fermés", () => {
+    expect(rappelRevuePrix([s("2027-01-31")], "2027-01-09")).toBeNull();
+    expect(rappelRevuePrix([s("2027-01-31"), s("2027-01-30")], "2027-01-10")).toBe("Droits à revoir avant le 30.01.2027. Sans revue, ces prix ne seront plus affichés à partir de cette date.");
+    expect(rappelRevuePrix([s("2027-01-31")], "2027-01-30")).toContain("31.01.2027");
+    expect(rappelRevuePrix([s("2027-01-31")], "2027-01-31")).toBeNull();
+  });
+  it("une source bloquée, sans date ou absente ne rappelle rien", () => {
+    expect(rappelRevuePrix([s("2027-01-31", "bloquee"), s(null)], "2027-01-20")).toBeNull();
+    expect(rappelRevuePrix([], "2027-01-20")).toBeNull();
+  });
+  it("existe en anglais", () => {
+    expect(new Traducteur(dico as Record<string, string>).traduire(rappelRevuePrix([s("2027-01-31")], "2027-01-20")!)).toMatch(/^Rights to be reviewed before 31.*Without a review/);
+  });
 });
 
 describe("Prix immobiliers — états (Concept §5 : états distincts, jamais 0)", () => {

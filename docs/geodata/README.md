@@ -2,6 +2,8 @@
 
 Module autonome des projets (ADR-GEODATA-01, ADR-GEODATA-02). Page `/geodata`, API `/geodata/api`, tables `geodata_*`.
 
+Formats remis, relus et refusés, avec leurs écarts : [allers-retours.md](allers-retours.md).
+
 ## Configuration
 
 | Variable | Effet | Défaut |
@@ -197,6 +199,17 @@ de plus de 5 000 objets n'est pas écrite (borne V1) ; les couches raster (relie
 dans GeoData V1. Ces données sont collaboratives : ni exhaustives ni officielles.
 Depuis D-GD-45, les administrations, hôpitaux et cliniques et gares d'OpenStreetMap ne sont plus des couches propres : ils
 sont fusionnés avec le MTNRA dans la base des services publics (voir plus bas), sans aucun objet en double.
+
+**Mise à jour des couches OpenStreetMap (GWS-570).** Cadence proposée : tous les trois mois, la première semaine de janvier,
+avril, juillet et octobre ; plus tôt si une erreur gênante est signalée. Les extraits en place datent du 23 octobre 2026 :
+prochain passage en janvier 2027. Procédure manuelle, jamais un téléchargement par le serveur :
+
+1. télécharger les deux extraits (`morocco.osm.pbf`, `western_sahara.osm.pbf`), noter leur date et leur SHA-256 ;
+2. lancer `extraire_sources.py --pbf … --pbf … --sortie <dossier neuf>`, puis `preparer_services_publics.py --excel <fichier du MTNRA archivé>` ;
+3. comparer au jeu en place : nombre d'objets par couche ; un écart de plus de 20 % ou une couche vide se regarde à la
+   main avant d'aller plus loin ; une couche de plus de 5 000 objets n'est pas écrite ;
+4. remplacer fiches et données dans une demande de fusion ; l'import crée une nouvelle version, l'ancienne reste citée par
+   les cartes et sert au retour arrière.
 
 ## Catégories du catalogue et disposition (D-GD-14)
 
@@ -426,6 +439,15 @@ sont pas encore en base (même empreinte = rien n'est refait), puis applique les
 `sources/donnees/retraits-sources.json`. État : `GET /version/donnees` (`desactive`, `en-cours`, `termine` + bilan,
 `echec` + dernière erreur). Les imports manuels (`geodata-reference.js --fiche …`) restent possibles.
 
+## Accord des nombres dans les messages
+
+- **Ce qu'une personne lit à l'écran** (interface, refus d'un import, rapport d'un fichier) : singulier et pluriel
+  écrits (« 1 colonne », « 3 colonnes »), jamais « (s) », avec les deux traductions dans `en.json`.
+- **Journaux d'exploitation** (sortie des scripts, démarrage du serveur, rapport d'import au déploiement) : « (s) »
+  reste admis. Ils ne sont pas traduits, et le début de certaines lignes est relu par l'import automatique
+  (`import-auto.ts`) : ne pas le reformuler sans adapter cette lecture.
+- Un message de journal repris à l'écran suit la première règle.
+
 ## Libellés sur la carte (lot C, D-GD-24)
 
 Case « Libellés » de chaque couche (panneau Couches) ou bouton « Libellés » de la barre d'outils (Alt+L, toutes les
@@ -538,6 +560,21 @@ retenue ; les extraits OSM des communes, villes et arrondissements n'ont plus de
 Un indicateur « Superficie calculée » est produit par GeoData (ellipsoïde WGS 84) : c'est un résultat calculé, pas une
 superficie officielle.
 
+Tables de correspondance lues en base (CPT-328 / CPT-329, D-GD-29, migration 0146) : l'application ne code plus aucune
+correspondance. Deux fichiers du dossier `sources/correspondances/` (en-tête `domaine,cle,tableau,valeur,libelle,unite,
+ordre,source`), archivés tels quels dans `geodata_fichiers`, sont chargés dans `geodata_correspondances` par
+`geodata-reference --archiver` (donc à chaque démarrage avec l'import automatique) ; même empreinte : rien n'est réécrit ;
+nouveau fichier : ses domaines sont remplacés en une transaction ; une seule ligne fautive refuse le fichier entier.
+Lecture : `GET /geodata/api/correspondances?domaine=…` (personne connectée, liste fermée de domaines, 500 lignes au plus).
+
+| Fichier | Domaines | Source des lignes |
+| --- | --- | --- |
+| `feenway-barometre-correspondances.csv` (SHA-256 `d056e128…6ea3c`) | `feenway.type_bien`, `feenway.transaction`, `feenway.niveau`, `feenway.unite` | « choix de Fadi » pour toutes : les clés sont les termes du baromètre FeenWay archivé (`property_type`, `transaction`, `geographic_level`) ; leur rattachement aux types, transactions et niveaux de Fadi, et les unités attendues, sont arrêtés par Fadi, jamais attribués à FeenWay. |
+| `hcp-rgph2024-douars-colonnes.csv` (SHA-256 `92e4f941…750e4f3`) | `hcp.douars.colonne`, `hcp.douars.type` (X-392, migration 0171) | Colonnes de l'annexe des douars (`donnees/hcp-rgph2024-douars.tsv`). Libellé repris de l'en-tête du fichier d'origine du HCP (`donnees/hcp-rgph2024-douars-origine.xlsx`, « Population et ménages par douars », octobre 2025) : source HCP (15 lignes). Libellé abrégé par Fadi (état civil, six distances) : « choix de Fadi » (7 lignes). Les titres des trois tableaux sont des regroupements de Fadi. Types de douar (`groupé`, `éclaté`, `dispersé`, valeurs de la colonne `type` de l'annexe) : libellés « Douar groupé », « Douar éclaté », « Douar dispersé » repris mot pour mot des définitions du fichier d'origine : source HCP (3 lignes) ; sans table, la fiche montre la valeur publiée. |
+
+Sans table en base : l'import d'une annexe de prix publiés est refusé, le baromètre est bloqué (motif
+`correspondances`) et la fiche affiche les compléments des douars « non évalués ». Rien n'est deviné.
+
 ## Prix immobiliers (Concept Prix v1.1, lots P2 à P6)
 
 Deux couches indépendantes : **valeurs immobilières de référence officielles** (`officielle`) et **prix immobiliers
@@ -644,6 +681,29 @@ date d'exécution).
 - Les tables `geodata_*` sont dans le schéma `public` : couvertes par les sauvegardes et la restauration existantes de la
   base (`scripts/backup.sh`, `scripts/verify-restore.sh`) ; les fichiers de référence ne sont pas stockés (adresse et
   empreinte conservées : retéléchargement vérifiable). Les fiches d'export (HTML) sont en base, expirées après 30 jours.
+- Le contenu d'une version publiée ou retirée ne s'efface pas non plus, même par une commande SQL directe (migration 0189) :
+  couches, objets, indicateurs, valeurs, grilles, douars, fiches de concepts, tableaux de bord et agrégats de prix. Une
+  version en préparation s'efface ; une version privée part avec son espace.
+- Un contour va jusqu'à 10 000 points sur toutes les routes qui en reçoivent un (corps de 1 Mo, `lib/geodata/corps-contour.ts`).
+- L'emprise couverte publiée se relit par `GET /geodata/api/admin/versions/:id/emprise` (préparation ou publication
+  seulement) ; publier un contour avec altitudes répond par un avertissement, elles sont retirées.
+- **Volume de terrain (GWS-425).** `sudo fadi-preprod terrain-backup` : dump de la base, puis copie de `originaux/` et
+  `derives/` dans `fadi-preprod-backups` (`terrain/objets/<sha256>`, `terrain-<horodatage du dump>.sha256`) ; un contenu
+  déjà copié ne l'est pas deux fois. `sudo fadi-preprod terrain-restore-check` restaure ce dump dans une base jetable, les
+  fichiers dans un dossier jetable, et compare chaque fichier connu de la base (taille, SHA-256). Le cache distant, le
+  dépôt et les exports ne sont pas copiés : relus à la source ou expirés après 24 h. La copie est sur le même disque que la
+  préproduction : elle protège d'une erreur, pas de la perte du disque. Aucune rotation : rien n'est effacé tout seul.
+- **Restaurer pour de bon** (administrateur, décision écrite) : arrêter l'application et les services du terrain, restaurer
+  le dump, puis `scripts/terrain-sauvegarde.sh restaurer <sauvegardes> <horodatage> <dossier vide>`, et
+  `comparer-base` avant de remettre les fichiers dans le volume.
+- **Vieux calculs** : `sudo fadi-preprod terrain-vieux` liste les dérivés remplacés, retirés, rejetés ou orphelins et leur
+  taille. Passage à blanc seulement ; une version remplacée sert encore au retour arrière.
+- **Quotas relevés en préproduction le 25.12.2026 (PLA-069, GWS-426)** : volume 30 Go, cache distant 10 Go, 300 lectures par
+  minute, 5 Go par jour, 6 à la fois : ce sont les valeurs reçues par les conteneurs en marche. Occupation : 411 Mo, dont
+  410 de cache (1 638 blocs), un original (0,6 Mo) et trois dérivés (0,8 Mo). Temps de réponse des tuiles : non mesuré.
+- **Service terrain-distant après un redémarrage (GWS-442)** : il ne repart pas seul. Les unités
+  `deploy/preprod/systemd/fadi-preprod-terrain-distant.{service,timer}` le relancent ; elles ne sont pas installées, la fin
+  de la phase d'essai restant à décider par le maître d'ouvrage.
 - Une version publiée est immuable et ne s'efface pas (déclencheurs) ; un retrait (`POST /geodata/api/admin/versions/:id/retirer`,
   motif obligatoire) rend son contenu inaccessible, les cartes gardent la référence et affichent le motif.
 - Retour arrière applicatif : `GEODATA_ENABLED=false` ; les tables additives restent en place (aucune perte de cartes).

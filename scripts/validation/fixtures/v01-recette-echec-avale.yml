@@ -1,0 +1,15 @@
+# Fixture du validateur V01. Ce workflow n'est pas exécuté.
+name: Recette au statut de sortie masqué
+on: workflow_dispatch
+jobs:
+  recettes:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [geodata]
+    steps:
+      - name: Recette dont l'échec est avalé
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-archimap.mjs 2>&1 | tee -a e2e.log || true

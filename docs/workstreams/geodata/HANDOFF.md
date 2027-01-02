@@ -1,9 +1,21 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
+
+## Recettes qui fournissent leur page : aucune application derrière (02.01.2027)
+
+- **Implémenté, non fusionné** : dix-neuf recettes lancent leur serveur Vite avec `appType: "custom"`, comme `gde-reperes-3d`. Une demande qui
+  échappe à l'interception reçoit un refus au lieu de la page de Fadi, qui faisait refaire les modules de Vite en pleine recette.
+
+## Calcul abandonné : rien n'est plus envoyé après le départ (02.01.2027)
+
+- **Implémenté, non fusionné** : quand le navigateur s'en va entre deux requêtes d'un calcul borné, l'annulation en base restait sans effet et le
+  calcul continuait, au plus jusqu'à son délai de 10 s, compte occupé. La requête suivante n'est plus envoyée (`calcul-borne.ts`).
+- **Vérifié** : essai `calcul-borne` et scénario sur PostgreSQL (`geodata-producteurs-bati`), rouges avant le correctif ; le scénario est à jouer
+  sous DB-3 par la CI. Rien n'était enregistré à tort.
 
 ## Collections, emprises et saisies gardées (1.01.2027)
 
@@ -38,6 +50,13 @@ Les trois recettes sont exclues de la préproduction. La carte native se lance l
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **Garde-fous de la base et des limites, E35 (25 décembre 2026)** : posé sur `058b0a3cc`. Migration 0189, à appliquer
+  après l'effacement des projets d'essai du 26 décembre. Prochaine action : relecture.
+- **Premiers champs réels, E57 (25 décembre 2026)** : pluie annuelle 2024, pluie de chaque mois de 2025, vent moyen à
+  100 m, lus depuis la version publiée de leur source. Aucune migration. Attention : l'API importe seule les fiches livrées,
+  la fusion charge donc les données. Méthode : `source-universelle/SU-6/CHAMPS-DEPUIS-VERSION.md`. Prochaine action :
+  relecture.
 
 - **Relief publié et catalogue vérifié, E70 ; connecteurs vérifiés sur demande, GWS-510 (26 décembre 2026)** : lots de la
   troisième PR groupée #964 (branche `claude/project-thread-1sgn9b-groupe-b3t`, empilée sur #963). E70 : producteur de
@@ -86,6 +105,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
   écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.
+
+- **Zone par forme, place d'un site et relief en strates, E65 (25 décembre 2026)** : migrations 0193 et 0195, route
+  `GET /geodata/api/sites-zones`, `packages/geodata-model/src/forme-zone.ts`, `packages/sandbox-planche-model/src/strates-relief.ts`
+  et `decoupe-strates.ts`. À la repose, 0193 ajoute la contrainte sans validation et 0195 la valide. Le cycle et DB-3 restent à jouer sur la nouvelle tête.
+  À la réunion d'E65 et E60, jouer les témoins ArchiMap A04 et A05 sur le nouveau contrat.
 
 - **Crédit entier d'un relief ancien, X-377 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-credit-reunion`, qui
   réunit `-comparaison` et `-suite-3`. Un relief posé avant son crédit entier invite à le recharger.

@@ -1,3 +1,4 @@
+import { ouvrirVueSource } from "./lib-geodata-source-vues.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
@@ -82,7 +83,7 @@ export async function verifierRefusSource(page, base, sortie) {
       const url = new URL(r.url());
       return routesCatalogue(url) && r.request().method() === "GET" && (!paysConnus || !!url.searchParams.get("pays"));
     });
-    await page.locator("[data-gd-source-panel] [data-gd-source-mode=\"fournisseurs\"]").click();
+    await ouvrirVueSource(page, "fournisseurs");
     assert.equal((await catalogue).status(), 200);
   };
 

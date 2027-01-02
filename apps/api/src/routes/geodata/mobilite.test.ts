@@ -25,6 +25,11 @@ it("restitue l'offre documentée et sa provenance sans divulguer de champ privé
   expect(r.body).toMatchObject({ versionMethode: 1, offre: { categorie: "école", horaires: null, accessibilite: null }, sources: [{ source: "Offre", periode: "2025", version: "v1" }] });
   expect(r.body).not.toHaveProperty("valeur");
 });
+it("X-014 : un horaire fait d'espaces n'est pas documenté", async () => {
+  db.couche.mockResolvedValue({ ...equip, proprietes_exposees: [...equip.proprietes_exposees, "horaires", "accessibilite"] });
+  db.query.mockResolvedValue([{ nom: "Lieu", distance: 155, proprietes: { categorie: "école", portee_service: "primaire", horaires: " \t ", accessibilite: " plain-pied " } }]);
+  expect((await route(offre).expect(200)).body.offre).toMatchObject({ horaires: null, accessibilite: "plain-pied" });
+  });
 it.each(["", "   ", "\u00a0\t"])("rend « non documentés » des horaires et une accessibilité vides ou en espaces (%j)", async (vide) => {
   db.couche.mockResolvedValue({ ...equip, proprietes_exposees: [...equip.proprietes_exposees, "horaires", "accessibilite"] });
   const lire = async (horaires: string, accessibilite: string) => {

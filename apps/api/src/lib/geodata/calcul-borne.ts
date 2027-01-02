@@ -47,6 +47,8 @@ async function calculer<T>(compte: string, reponse: Parameters<typeof calculBorn
   const borne: ClientCalcul = {
     query: async (sql, valeurs) => {
       await client.query(POSER_DELAI, [String(Math.max(DELAI_REQUETE_MIN_MS, fin - Date.now()))]);
+      // L'annulation en base n'arrête que la requête en cours : reçue entre deux requêtes, elle est sans effet sur la suivante.
+      if (parti) throw Object.assign(new Error("Navigateur parti : calcul abandonné."), { code: "57014" });
       return client.query(sql, valeurs);
     },
     partie: (geste) => client.query(GESTES_PARTIE[geste]),

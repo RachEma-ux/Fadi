@@ -22,7 +22,7 @@ const origineAPI = base + "geodata/api/";
 const famille = '[data-gd-source-axe="familles"]', pastille = '[data-gd-source-pastille="familles"]';
 const selection = '[data-gd-source-selection-compteurs]', dispo = '[data-gd-dispo]', bloc = '[data-gd-source-bloc="qualification"]';
 const ligne = '.gd-qualification li', produit = '.gd-qualification-produit', fiche = '.gd-qualification-fiches';
-const donnee = '[data-gd-fiche-donnee]', fournisseur = '.gd-ff[data-gd-source-id]', mode = '[data-gd-source-mode="disponibilite"]';
+const donnee = '[data-gd-fiche-donnee]', fournisseur = '.gd-ff[data-gd-source-id]';
 async function run(lang, mobile) {
     const cas = lang + "-" + (mobile ? "mobile" : "bureau");
     const r = { cas, tests: [], erreurs: [], captures: {}, requetes: [] };
@@ -133,7 +133,7 @@ async function run(lang, mobile) {
     // Parcours existant de disponibilité, sans dépendance envers le bloc ajouté.
     async function su4() {
         await visible(dispo);
-        test(await L(mode).getAttribute("aria-pressed") === "true", "Vue Disponibilité active");
+        test(await L("details[data-gd-source-vue][open]").count() === 0, "Autres vues pliées à l'arrivée");
         test(await L("[data-gd-dispo-total=publie]").innerText() === "1", "Publication SU-4");
         const d = '[data-gd-dispo-domaine="A"]', f = '[data-gd-dispo-famille="A01"]', cellule = '[data-gd-dispo-sous-famille="A01.01"]', detail = '[data-gd-dispo-fiche="A01.01"]';
         await clavier(d + " >summary");
@@ -144,9 +144,9 @@ async function run(lang, mobile) {
         await capture("disponibilite", detail);
         const ouvrir = detail + ' [data-gd-dispo-entree="ref-a"] button';
         await clavier(ouvrir);
-        await visible('[data-gd-source-mode="registre"][aria-pressed=true]');
+        await visible('details[data-gd-source-vue="registre"][open]');
         await visible('details[data-gd-source-id="ref-a"][open]');
-        test(!await L(dispo).isVisible(), "Vue SU-4 masquée en consultant le registre");
+        test(await L(dispo).isVisible(), "Données toujours affichées en consultant le registre");
         const revenir = page.getByRole("button", { name: lang === "en" ? "Back to results" : "Revenir aux résultats", exact: true });
         test(await revenir.evaluate(e => document.activeElement === e), "Focus retour SU-4");
         await page.keyboard.press("Enter");

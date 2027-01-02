@@ -3,16 +3,18 @@
  * une barre d'échelle, la légende de chaque couche visible et TOUTES les attributions rendues par le serveur. Appelée
  * seulement après le verdict « autorisé » du serveur ; rien n'est omis silencieusement.
  */
-import { formatNombre, type EntreeLegende } from "@parcours/geodata-model";
+import { COULEUR_HACHURES, formatNombre, type EntreeLegende } from "@parcours/geodata-model";
+import type { DessinCouche } from "@parcours/geodata-model";
+import { toileHachures } from "./carte/hachures";
 import { langueNombres } from "./nombres-affiches";
 
-export interface LegendeExport { readonly titre: string; readonly entrees: readonly EntreeLegende[] | null; readonly couleur?: string; /** Entrées sans effectif (une couleur par entité). */ readonly sansEffectif?: boolean }
+export interface LegendeExport { readonly titre: string; readonly entrees: readonly EntreeLegende[] | null; readonly couleur?: string; /** Entrées sans effectif (une couleur par entité). */ readonly sansEffectif?: boolean; /** Trait et hachures choisis (GEO-048), et opacité du remplissage. */ readonly dessin?: DessinCouche; readonly opacite?: number }
 
 /** Palette Colorgram de l'image : provenance, identité du style et couleur de chaque rôle peint sur la carte. */
 export interface ColorgramExport { readonly provenance: string; readonly style: string; readonly roles: readonly { readonly libelle: string; readonly couleur: string }[] }
 
-export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; date: Date; metresParPixel: number; legendes: readonly LegendeExport[]; attributions: readonly string[]; revision: number; /** Mini-carte de situation (lot G), en encart en bas à gauche de la carte. */ miniCarte?: HTMLCanvasElement | null; /** GWS-557 : palette Colorgram appliquée (rôles peints, provenance) ; absente pour les couleurs natives. */ colorgram?: ColorgramExport | null }): Promise<Blob> {
-  const ratio = p.carte.width / Math.max(1, p.carte.clientWidth || p.carte.width);
+export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; date: Date; metresParPixel: number; legendes: readonly LegendeExport[]; attributions: readonly string[]; /** Absente : image hors d'une carte enregistrée (relief). */ revision: number | null; /** Pixels de la toile par pixel d'écran, quand la toile est une copie. */ ratio?: number; /** Mini-carte de situation (lot G), en encart en bas à gauche de la carte. */ miniCarte?: HTMLCanvasElement | null; /** GWS-557 : palette Colorgram appliquée (rôles peints, provenance) ; absente pour les couleurs natives. */ colorgram?: ColorgramExport | null }): Promise<Blob> {
+  const ratio = p.ratio ?? p.carte.width / Math.max(1, p.carte.clientWidth || p.carte.width);
   const largeurLegende = 300 * ratio;
   // Attributions repliées sur la largeur de l'image, jamais tronquées (concept § 6.4).
   const mesure = document.createElement("canvas").getContext("2d")!;
@@ -73,7 +75,7 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
   g.fillText(p.titre.slice(0, 40), x0, y);
   y += 20 * ratio;
   t(11);
-  g.fillText(`Révision ${p.revision} · ${p.date.toISOString().slice(0, 16).replace("T", " ")} UTC`, x0, y);
+  g.fillText(`${p.revision === null ? "" : `Révision ${p.revision} · `}${p.date.toISOString().slice(0, 16).replace("T", " ")} UTC`, x0, y);
   y += 22 * ratio;
   for (const l of p.legendes) {
     t(12, true);
@@ -90,7 +92,21 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
     const entrees = l.entrees ?? [{ classe: 0, couleur: l.couleur ?? "#2b8cbe", libelle: "Objets de la couche", effectif: 0 }];
     for (const e of entrees) {
       // Ligne de reste (« … et N autres entités ») : sans pastille.
-      if (e.couleur) {
+      if (e.couleur && l.dessin && !l.entrees) {
+        // Échantillon du dessin choisi : remplissage, hachures puis trait, comme sur la carte.
+        g.save();
+        g.globalAlpha = l.opacite ?? 1;
+        g.fillStyle = e.couleur;
+        g.fillRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
+        g.globalAlpha = 1;
+        if (l.dessin.hachures) {
+          g.fillStyle = g.createPattern(toileHachures(l.dessin.hachures, l.dessin.trait ?? COULEUR_HACHURES, ratio), "repeat")!;
+          g.fillRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
+        }
+        const trait = Math.min(l.dessin.epaisseur ?? 1, 4);
+        if (trait > 0) { g.strokeStyle = l.dessin.trait ?? e.couleur; g.lineWidth = trait * ratio; g.strokeRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio); }
+        g.restore();
+      } else if (e.couleur) {
         g.fillStyle = e.couleur;
         g.fillRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
         // Filet : une classe presque blanche (premières teintes des palettes) reste visible sur le papier.

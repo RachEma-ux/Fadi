@@ -88,6 +88,7 @@ describe("exports des courbes (TER-D18)", () => {
     expect(d.filter((x) => x === "VERTEX")).toHaveLength(5);
     expect(d).toContain("COURBES_MAITRESSES");
     expect(d[d.length - 2]).toBe("EOF");
+    expect(d.slice(d.indexOf("$INSUNITS"), d.indexOf("$INSUNITS") + 3)).toEqual(["$INSUNITS", "70", "6"]);
     const i = d.indexOf("VERTEX");
     expect(d.slice(i, i + 10)).toEqual(["VERTEX", "8", "COURBES_INTERMEDIAIRES", "10", "1", "20", "2", "30", "510", "70"]);
   });

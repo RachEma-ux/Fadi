@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { CommandeK1 } from "../../lib/contrats-projet/useTerrainK1";
 import { NOMBRES } from "../../lib/i18n";
-import type { TerrainSceneA10 } from "../../lib/contrats-projet/terrain-scene-a10";
+import type { QualificationTerrainA10, TerrainSceneA10 } from "../../lib/contrats-projet/terrain-scene-a10";
 import { IconeTerrain } from "./IconeTerrain";
 import { MESSAGES_TERRAIN_A10 as texte } from "./messages";
 import "./terrain-a10.css";
@@ -15,13 +15,17 @@ const interfaceFr = (v: number, decimales: number) => new Intl.NumberFormat("fr-
 const UNITES_ECART = { emplacement: " m", nord: "°", zero: " m" } as const;
 
 /** « lus / demandés » du serveur, avec la part manquante dite ; toute autre forme est rendue telle quelle. */
-function Couverture({ valeur }: { valeur: string }) {
+function Couverture({ valeur, absences }: { valeur: string; absences: QualificationTerrainA10["absences"] }) {
   const m = /^(\d+) \/ (\d+)$/.exec(valeur);
   if (!m) return <span translate="no">{valeur}</span>;
   const lus = Number(m[1]), total = Number(m[2]);
+  // Les raisons ne remplacent « hors couverture » que si elles comptent exactement les points manquants.
+  const raisons = absences && absences.horsEmprise + absences.sansDonnee === total - lus
+    ? ([[absences.horsEmprise, texte.horsEmprise, "hors-emprise"], [absences.sansDonnee, texte.sansDonnee, "sans-donnee"]] as const).filter(([n]) => n > 0)
+    : ([[total - lus, texte.horsCouverture, "non-precise"]] as const);
   return <span data-terrain-a10-couverture={valeur}>
     <span>{`${interfaceFr(lus, 0)} points sur ${interfaceFr(total, 0)}`}</span>
-    {lus < total && <>, <span>{interfaceFr(total - lus, 0)}</span> <span>{texte.horsCouverture}</span></>}
+    {lus < total && raisons.map(([n, raison, cle]) => <span key={cle} data-terrain-a10-absence={cle}>, <span>{interfaceFr(n, 0)}</span> <span>{raison}</span></span>)}
   </span>;
 }
 
@@ -62,7 +66,7 @@ export function PanneauRelief({ terrain, commande }: { readonly terrain: Terrain
         {(terrain.etat === "evalue" || terrain.etat === "version-numerique-non-attestee") && (
           <dl>
             {proprietes.map(([libelle, valeur, absence]) => (
-              <div key={libelle}><dt>{libelle}</dt><dd translate={valeur && libelle !== texte.couverture ? "no" : undefined}>{valeur && libelle === texte.couverture ? <Couverture valeur={valeur} /> : valeur || absence}</dd></div>
+              <div key={libelle}><dt>{libelle}</dt><dd translate={valeur && libelle !== texte.couverture ? "no" : undefined}>{valeur && libelle === texte.couverture ? <Couverture valeur={valeur} absences={qualification?.absences} /> : valeur || absence}</dd></div>
             ))}
             {qualification?.attribution && <div><dt>{texte.attribution}</dt><dd translate="no">{qualification.attribution}</dd></div>}
           </dl>

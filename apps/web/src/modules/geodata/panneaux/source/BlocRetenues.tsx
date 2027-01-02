@@ -26,6 +26,8 @@ export interface LigneRetenue {
 
 export interface BlocRetenuesProps {
   readonly retenues: readonly LigneRetenue[];
+  /** Enregistrement ou relecture en cours : aucun retrait n'est pris. */
+  readonly occupe?: boolean;
   readonly onRetirer: (id: string) => void;
   readonly onRetrouverFiche: (id: string) => void;
 }
@@ -38,8 +40,9 @@ const libellesEtats: Record<EtatRetenue, string> = {
   revoquee: "Accès révoqué",
 };
 
-function DonneeRetenue({ ligne, onRetirer, onRetrouverFiche }: {
+function DonneeRetenue({ ligne, occupe, onRetirer, onRetrouverFiche }: {
   readonly ligne: LigneRetenue;
+  readonly occupe: boolean;
   readonly onRetirer: (e: MouseEvent<HTMLButtonElement>) => void;
   readonly onRetrouverFiche: () => void;
 }) {
@@ -75,7 +78,7 @@ function DonneeRetenue({ ligne, onRetirer, onRetrouverFiche }: {
         </div>)}
       </dl>
     </div>
-    <button type="button" className="gd-source-retenue-retirer" aria-labelledby={`${retirerId} ${titreId}`} onClick={onRetirer} data-gd-source-retirer>
+    <button type="button" className="gd-source-retenue-retirer" aria-labelledby={`${retirerId} ${titreId}`} aria-disabled={occupe || undefined} onClick={occupe ? undefined : onRetirer} data-gd-source-retirer>
       <span id={retirerId} className="sr-only">Retirer</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
         <path d="m6 6 12 12M18 6 6 18" />
@@ -84,7 +87,7 @@ function DonneeRetenue({ ligne, onRetirer, onRetrouverFiche }: {
   </li>;
 }
 
-export function BlocRetenues({ retenues, onRetirer, onRetrouverFiche }: BlocRetenuesProps) {
+export function BlocRetenues({ retenues, occupe = false, onRetirer, onRetrouverFiche }: BlocRetenuesProps) {
   const titreId = useId();
   const titre = useRef<HTMLHeadingElement>(null);
   const liste = useRef<HTMLUListElement>(null);
@@ -107,7 +110,7 @@ export function BlocRetenues({ retenues, onRetirer, onRetrouverFiche }: BlocRete
     </header>
     {retenues.length === 0 ? <p className="gd-source-retenues-vide">Aucune donnée retenue.</p> :
       <ul ref={liste} className="gd-source-retenues-liste">
-        {retenues.map((ligne, index) => <DonneeRetenue key={ligne.id} ligne={ligne}
+        {retenues.map((ligne, index) => <DonneeRetenue key={ligne.id} ligne={ligne} occupe={occupe}
           onRetrouverFiche={() => onRetrouverFiche(ligne.id)}
           onRetirer={(e) => {
             retraitAvecFocus.current = document.activeElement === e.currentTarget ? { id: ligne.id, index } : null;

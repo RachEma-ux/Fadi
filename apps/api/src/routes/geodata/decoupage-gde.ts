@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { erreur, espacePersonnel, transaction } from "../../lib/geodata/acces.js";
+import { corpsContour } from "../../lib/geodata/corps-contour.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
 import { enregistrerZone, RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
 import { newId } from "../../lib/ids.js";
@@ -34,6 +35,6 @@ async function executer(req: Request, res: Response, operation: "zone" | "calcul
   }
 }
 
-decoupageGdeRouter.post("/decoupages/zones", (req,res) => executer(req,res,"zone"));
+decoupageGdeRouter.post("/decoupages/zones", corpsContour, (req,res) => executer(req,res,"zone"));
 decoupageGdeRouter.post("/decoupages", (req,res) => executer(req,res,"calcul"));
 decoupageGdeRouter.post("/decoupages/relire", (req,res) => executer(req,res,"lecture"));

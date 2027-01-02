@@ -177,6 +177,21 @@ describe("GDE-L10a · T06 lecture animée", () => {
     expect(avancerTimeline(0.5, 0, 300, options)).toBeCloseTo(0.4, 12);
   });
 
+  it("G5-018 : cadence fractionnaire, à 60 images par seconde", () => {
+    // L'écran part toujours de l'origine de la lecture : l'instant est exact, même si des images sont sautées.
+    for (const pas of [16.67, 1000 / 60, 1000 / 144]) {
+      for (const n of [1, 2, 37, 90, 179]) expect(avancerTimeline(0, 1, n * pas, options)).toBe(Math.min(1, (n * pas) / 3000));
+      // Même avancée image par image, la lecture ne dérive pas ; l'arrondi peut coûter une image de plus, jamais davantage.
+      let p = 0, images = 0;
+      while (p < 1 && images < 1000) {
+        p = avancerTimeline(p, 1, pas, options);
+        images++;
+        if (p < 1) expect(Math.abs(p * 3000 - images * pas)).toBeLessThan(1e-9);
+      }
+      expect([0, 1]).toContain(images - Math.ceil(3000 / pas - 1e-6));
+    }
+  });
+
   it("pas invalide : aucun mouvement", () => {
     for (const dt of [0, -16, Number.NaN, Infinity]) expect(avancerTimeline(0.3, 1, dt, options)).toBe(0.3);
     expect(avancerTimeline(0.3, 1, 16, { dureeMs: 0, mouvementReduit: false })).toBe(0.3);

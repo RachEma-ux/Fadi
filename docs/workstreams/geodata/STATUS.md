@@ -1,9 +1,21 @@
 # GeoData — Statut
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
+
+## Recettes qui fournissent leur page : aucune application derrière (02.01.2027)
+
+- **Implémenté, non fusionné** : dix-neuf recettes lancent leur serveur Vite avec `appType: "custom"`, comme `gde-reperes-3d`. Une demande qui
+  échappe à l'interception reçoit un refus au lieu de la page de Fadi, qui faisait refaire les modules de Vite en pleine recette.
+
+## Calcul abandonné : rien n'est plus envoyé après le départ (02.01.2027)
+
+- **Implémenté, non fusionné** : quand le navigateur s'en va entre deux requêtes d'un calcul borné, l'annulation en base restait sans effet et le
+  calcul continuait, au plus jusqu'à son délai de 10 s, compte occupé. La requête suivante n'est plus envoyée (`calcul-borne.ts`).
+- **Vérifié** : essai `calcul-borne` et scénario sur PostgreSQL (`geodata-producteurs-bati`), rouges avant le correctif ; le scénario est à jouer
+  sous DB-3 par la CI. Rien n'était enregistré à tort.
 
 ## Collections, emprises et saisies gardées (1.01.2027)
 
@@ -26,6 +38,18 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **Garde-fous de la base et des limites, E35 (25 décembre 2026)** — le contenu d'une version publiée ou retirée ne
+  s'efface plus par une commande directe (migration 0189) ; projet, compte, version privée et préparation se suppriment
+  comme avant. Un contour de 10 000 points passe par toutes les routes. L'emprise publiée se relit. Un diagramme refusé
+  nomme le champ fautif. **Vérifié** sur base PostGIS jetable. **Non joué ici** : DB-3 (CI).
+- **Premiers champs réels, E57 (25 décembre 2026)** — trois champs se posent sur la carte avec leur unité, leur période,
+  leur niveau et une légende commune à Studio 05 ; toucher lit la valeur, hors couverture : « non évalué ». Une estimation
+  datée s'anime mois par mois, sans image calculée entre deux mois ; le vent, une seule moyenne, ne s'anime pas. Recettes
+  `geodata` (un seul contrôle rouge le 1er janvier 2027, le libellé attendu du bilan, corrigé depuis ; les autres verts) et
+  `studio05-environnement` vertes en local ; suite `geodata-champs` verte sur base jetable. Un champ se charge seulement
+  quand la version citée de sa source est publiée : sur la base d'essai, deux se posent et la pluie annuelle est refusée
+  avec son motif. **Non joué ici** : DB-3 (CI).
 
 - **E70 et GWS-510 (26 décembre 2026), en PR, non fusionnés** : relief publié et catalogue vérifié (E70, GWS-308 : recette des huit
   territoires, hors CI, terrain haute résolution et repli mondial encore à jouer sur une base peuplée), connecteurs
@@ -88,6 +112,11 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   essais des modèles et de l'export 3D, recette `geodata-archimap` sur serveur et base réels. **Non joué ici** : DB-3 (CI).
   Aucune fonction n'est ajoutée ; la parité avec ArchiMap reste non évaluée.
 
+- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
+  passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
+  essais des modèles et de l'export 3D, recette `geodata-archimap` sur serveur et base réels. **Non joué ici** : DB-3 (CI).
+  Aucune fonction n'est ajoutée ; la parité avec ArchiMap reste non évaluée.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste
@@ -106,6 +135,19 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   (épaisseur de socle saisie, sans valeur par défaut ; un relief à lacunes est refusé avec leur nombre) et prépare la
   découpe laser des contours d'une couche, en SVG et DXF avec attribution. Les droits d'export et de téléchargement sont
   relus au serveur. **Vérifié localement** : essais du modèle, de la Planche et des contrats. **Non joué ici** : DB-3 (CI).
+
+- **Zone par forme, place d'un site et relief en strates, E65 (25 décembre 2026)** — une zone d'étude saisie en cercle ou en
+  rectangle garde son rayon ou ses côtés (`geodata_zones.forme`, migrations 0193 et 0195) ; le contour se voit sur la carte avant la
+  création. Un contour changé sans sa forme efface la forme, y compris depuis une version antérieure du code. Chaque site du
+  compte dit sa place par rapport aux zones du compte : dedans, en partie hors avec sa part, hors avec la distance ; c'est
+  une information, un site hors zone reste utilisable. La Planche découpe le relief d'un document K1 en strates : épaisseur
+  de matière et trait laser saisis, sans valeur proposée ; traits décalés d'un demi-trait hors de la pièce, place de la
+  strate suivante gravée. Contours et strates s'exportent en SVG, DXF et 3DM (rhino3dm 9.2.0, licence MIT dans
+  `apps/web/public/licences/`, chargée seulement à l'export). **Vérifié localement** : modèles, raccord, recettes
+  `geodata-zone-forme`, `planche-decoupe-laser` et `planche-impression-relief`. **Non joué ici** : DB-3 (CI).
+  **Limites** : SKP reste absent, format fermé ; seules les pièces entièrement étroites sont comptées ; une pièce étroite
+  est dite, jamais refusée ni retirée. À la repose, le trait est refusé s'il modifie le nombre de pièces ou de trous.
+  Les exécutions ci-dessus datent du lot source. Les témoins de bord et la recette complète restent à jouer sur la nouvelle tête.
 
 - **« Publication des versions », rôles, sources, qualité déclarée et registre d'essai (25 décembre 2026)** — un seul écran
   publie et retire couches et reliefs, en sections pliées : contrôles manquants d'une couche, emprise déclarée, avis quand
@@ -789,8 +831,8 @@ couches de champs scalaires / vectoriels versionnées, échantillonnage sans ext
 contre les révisions disponibles) ; 9 tests. SU-6b (base, API) et SU-6c (rendu) restent à faire.
 
 SU-6b **implémenté** sur `claude/geodata-su6b-champs` ; non fusionné, non accepté. Migration 0033 (`geodata_champs`,
-`geodata_recits`, rôle de fichier `champ`) ; chargement par l'import depuis `champs/*.json` (livré vide : aucun champ
-réel tant qu'aucune source qualifiée n'en publie), couche refusée si une version citée n'est pas publiée, publique,
+`geodata_recits`, rôle de fichier `champ`) ; chargement par l'import depuis `champs/*.json` (livré vide à cette date ; trois
+champs réels depuis E57), couche refusée si une version citée n'est pas publiée, publique,
 qualifiée, non synthétique, aux droits consultation / calcul / commercial autorisés ; révision immuable ; routes
 `GET /champs`, `/champs/:id`, `/champs/:id/echantillon`, `/recits`, `/recits/:id` (E0 : aucune valeur servie). Tests :
 7 purs (`lib/geodata/champs.test.ts`), suite DB-3 `routes/geodata-champs.test.ts` verte en CI ; **fusionné** (#732).
@@ -868,3 +910,23 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
   n'est retenue que si la couche attend encore cette clé (plus de jeton global qui jetait la dernière réponse utile).
 - Preuves : `apps/web/src/modules/geodata/synthese-vue-ops.test.ts` (4 cas purs) ; recette `apps/web/e2e/geodata.mjs`
   (état par couche P3-4). Aucun changement visuel, aucune migration.
+
+## Styles et vues de la carte · GEO-048, GEO-050, GEO-051, GEO-055, GEO-128 (25 décembre 2026, Zurich)
+
+- Trait, épaisseur et hachures d'une couche, réglés à part du remplissage (`dessin` dans la composition) ; un indicateur
+  actif garde les hachures pour les valeurs absentes.
+- Styles gardés par compte (migration 0192, `geodata_styles`) : privés à la création, partagés seulement par leur auteur
+  après lecture de ce qui part, sans jamais l'indiquer ; lien `?style=<identifiant>`. Fadi ne fournit aucun style.
+- Altitude en bandes : limites et couleurs choisies par la personne, dites « choix d'affichage » ; image de l'altitude
+  téléchargée après contrôle du droit d'export de la version affichée.
+- Vue enregistrée : inclinaison (60 degrés au plus), globe, et miniature lue par le propriétaire seul.
+- Preuves : `packages/geodata-model/src/styles-vues.test.ts`, `archimap.test.ts` ; `apps/api/src/routes/geodata-styles.test.ts`
+  (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata`.
+
+## Allers-retours par format · E71, PLA-126 (26 décembre 2026, Zurich)
+
+- Chaque fichier remis par GeoData est relu par un autre lecteur que son écrivain, puis comparé à PostGIS ; tableau des
+  écarts, des pertes et des refus de droits : `docs/geodata/allers-retours.md`.
+- Corrigé : les DXF du diagramme et des courbes déclarent le mètre ; un fichier SKP dit pourquoi il est refusé.
+- Preuves : `apps/api/src/routes/geodata-allers-retours.test.ts` (DB-3, GDAL) et `geodata-prix.test.ts`.
+- Reste (X02) : aucun DXF de la carte entière.
