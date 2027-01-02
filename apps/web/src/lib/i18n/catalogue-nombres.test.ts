@@ -23,6 +23,10 @@ describe("textes anglais : milliers lisibles par la traduction", () => {
     const fautifs = Object.entries(dico).filter(([, v]) => AMBIGU.test(v)).map(([k, v]) => `${k} → ${v}`);
     expect(fautifs).toEqual([]);
   });
+  it("aucune espace fine écrite en toutes lettres (« 10202F000 »)", () => {
+    const fautifs = [...Object.entries(dico), ...Object.entries(CATALOGUE.en)].filter(([, v]) => /\d(?:\\?u)?(?:202f|00a0)\d/i.test(v)).map(([k, v]) => `${k} → ${v}`);
+    expect(fautifs).toEqual([]);
+  });
   it("le millier en espace fine ressort à l'anglaise ; relu, il garde sa grandeur", () => {
     const t = new Traducteur({});
     expect(t.traduire(CATALOGUE.en["planche.reserves.erreur.description"])).toBe("Description: 2,000 characters at most.");
