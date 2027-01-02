@@ -130,7 +130,8 @@ const reprendre = (p) => jusqua("reprise de la voirie", async () => {
 try {
   await db.connect();
   await verrou.connect();
-  const requetesDuJour = async () => (await db.query("SELECT count(*)::int AS n FROM geodata_osm_requetes WHERE faite_le >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'")).rows[0].n;
+  // Le quota repart à minuit, heure suisse, comme dans l'API (debutJourSuisse).
+  const requetesDuJour = async () => (await db.query("SELECT count(*)::int AS n FROM geodata_osm_requetes WHERE faite_le >= date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich'")).rows[0].n;
   const analyses = async () => (await db.query("SELECT count(*)::int AS n FROM geodata_analyses WHERE auteur_id = (SELECT id FROM users WHERE email = $1)", [compte])).rows[0].n;
   const dejaFaites = await requetesDuJour();
 
