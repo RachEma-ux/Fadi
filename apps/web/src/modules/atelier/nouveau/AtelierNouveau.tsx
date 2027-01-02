@@ -99,7 +99,10 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
   const [consultation, setConsultation] = useState<{ /** Nom de version saisi, ou « révision N » : seul le nom échappe à la traduction. */ libelle: string; nomSaisi: boolean; etat: ModeleAtelier } | null>(null);
   // Références externes (DA-05-11) : relues quand l'une d'elles change ou que la révision serveur avance.
   const signatureRefs = Object.values(inst.etat.definitions).filter((d) => d.classe === "reference-externe").map((d) => `${d.id}@${d.version}`).join(",");
-  const referencesExternes = useQuery({ queryKey: ["atelier-references-externes", projectId, signatureRefs, inst.revisionServeur], queryFn: () => api.getAtelierReferencesExternes(projectId), enabled: !!signatureRefs && !inst.horsLigne, retry: false, staleTime: 60_000 });
+  const referencesExternes = useQuery({ queryKey: ["atelier-references-externes", projectId, signatureRefs, inst.revisionServeur], queryFn: () => api.getAtelierReferencesExternes(projectId), enabled: !!signatureRefs && !inst.horsLigne, retry: false, staleTime: 60_000,
+    // Chaque enregistrement fait avancer la révision : pendant la relecture, les traits déjà lus restent dessinés (même projet,
+    // mêmes références). Sinon le plan, la 3D et les documents perdaient la référence le temps de la réponse.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === projectId && prevQuery.queryKey[2] === signatureRefs ? prev : undefined) });
   const externes = useMemo(() => (signatureRefs ? referencesExternes.data?.references ?? [] : []).filter((r) => r.representation).map((r) => ({ id: r.id, niveauId: r.params.niveauId, traits: r.representation!.traits, decalage: (r.params as { decalageAltitude?: { value: number } }).decalageAltitude?.value ?? 0 })), [referencesExternes.data, signatureRefs]);
   // Documents : traits des références (null = inaccessible) ; absent tant qu'ils ne sont pas lus.
   const documentsExternes = useMemo(() => (!signatureRefs ? [] : referencesExternes.data ? referencesExternes.data.references.map((r) => ({ id: r.id, traits: r.representation?.traits ?? null })) : undefined), [signatureRefs, referencesExternes.data]);
