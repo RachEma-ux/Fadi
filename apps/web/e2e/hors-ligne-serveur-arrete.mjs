@@ -86,10 +86,14 @@ const planchePrete = async () => {
   await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 30000 });
   await page.waitForFunction(() => !!window.fadiPlanche);
 };
-/** La page est tenue par le service worker de ce build, dont les trois caches sont remplis (l'installation est finie). */
+/**
+ * La page est tenue par le service worker de ce build, dont les trois caches sont remplis (l'installation est finie).
+ * Installé ne suffit pas : tant que le nouveau attend son tour (`waiting`), la page est encore tenue par l'ancien, lui aussi
+ * « activated ». Rechargée à l'instant de la relève, elle est confiée à l'ancien, que le navigateur ferme sans rendre sa réponse.
+ */
 const installe = (build) => attendreDansLaPage(page, async (b) => {
-  const c = navigator.serviceWorker?.controller;
-  return c?.state === "activated" && (await caches.keys()).includes(`fadi-modules-${b}`) && !(await navigator.serviceWorker.getRegistration())?.installing;
+  const c = navigator.serviceWorker?.controller, r = await navigator.serviceWorker?.getRegistration();
+  return c?.state === "activated" && (await caches.keys()).includes(`fadi-modules-${b}`) && !!r && !r.installing && !r.waiting && r.active === c;
 }, build, { timeout: 60000 });
 const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
 const ecran = async (q) => {
