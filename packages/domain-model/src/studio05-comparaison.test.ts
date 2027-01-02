@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ComparaisonEvalueeSchema,
   evaluerComparaison,
+  idClause,
   IntentionComparaisonSchema,
   PreuvesComparaisonSchema,
   type IntentionComparaison,
@@ -620,5 +621,57 @@ describe("précision des mesures", () => {
       if (nets === 1) chaines++;
     }
     expect(chaines).toBeGreaterThan(100);
+  });
+});
+
+describe("clause d'un règlement (/3)", () => {
+  const cible = { couche: "reglement", code: "12" };
+  const definition = ref(idClause(cible), "contenu-1");
+  const avis = (lettre: string, extra: object = {}) => ({
+    scenario: ref(`scenario-${lettre}`), definition, avis: "respectee", motif: "Motif de recette", ...extra,
+  });
+  const declaree = (listeAvis: readonly object[] = [], extra: object = {}) => ({
+    ...intention(), format: "studio.comparison-intent/3",
+    contraintes: [{ id: "k", definition, controle: { type: "clause", ...cible, version: "v3", date: "2026-12-25", avis: listeAvis, ...extra } }],
+  });
+  const valide = (valeur: unknown) => IntentionComparaisonSchema.safeParse(valeur).success;
+  const preuve = { resultat: ref("resultat"), sources: [ref("v3")], qualite: ref("qualite"), droits: [ref("droits")] };
+  const signe = (lettre: string, extra: object = {}) => ({ ...avis(lettre, extra), auteur: "personne", nom: null, le: "2026-12-25T19:00:00.000Z", version: "v3" });
+  /** Variante a, puis b : état de la contrainte prouvé par le serveur. */
+  const lire = (...etats: readonly object[]) => {
+    const recues = PreuvesComparaisonSchema.parse(preuves().map((v, i) => ({
+      ...v, contraintes: [{ contrainteId: "k", definition, ...etats[i] }],
+    })));
+    const lue = evaluerComparaison(IntentionComparaisonSchema.parse(declaree()), recues);
+    expect(ComparaisonEvalueeSchema.parse(lue)).toEqual(lue);
+    return lue.variantes.map(v => [v.etat, v.contraintes[0]!.etat, "motif" in v.contraintes[0]! ? v.contraintes[0].motif : null]);
+  };
+  const portee = ref("perimetre");
+
+  it("n'existe qu'en /3, et exige un motif et un seul avis par variante", () => {
+    expect(valide(declaree([avis("a")]))).toBe(true);
+    expect(valide({ ...declaree(), format: "studio.comparison-intent/2" })).toBe(false);
+    for (const motif of ["", "   ", undefined, "x".repeat(501)]) expect(valide(declaree([avis("a", { motif })]))).toBe(false);
+    expect(valide(declaree([avis("a"), avis("a", { scenario: ref("scenario-a", "r2") })]))).toBe(false);
+    expect(valide(declaree([], { code: "13" }))).toBe(false);
+    expect(valide(declaree([], { date: "2026-02-30" }))).toBe(false);
+  });
+
+  it("garde lisible un avis donné pour une autre version de la clause ou de la variante", () => {
+    expect(valide(declaree([avis("a", { definition: ref("clause-reglement/1:autre", "contenu-0") }), avis("b", { scenario: ref("scenario-b", "r0") })]))).toBe(true);
+  });
+
+  it("écarte la variante sur un avis contraire, la garde sur un avis favorable ou sans contact", () => {
+    expect(lire({ etat: "satisfaite", preuve, portee, avis: signe("a") }, { etat: "echouee", preuve, portee, avis: signe("b", { avis: "non_respectee" }) }))
+      .toEqual([["admissible", "satisfaite", null], ["ecartee", "echouee", null]]);
+    expect(lire({ etat: "sans_objet", preuve, portee }, { etat: "non_evaluee", motif: "avis_a_revoir", avis: signe("b") }))
+      .toEqual([["admissible", "sans_objet", null], ["non_evaluee", "non_evaluee", "avis_a_revoir"]]);
+  });
+
+  it("refuse un état sans avis, contraire à l'avis, ou tiré d'un avis sur une autre clause", () => {
+    const refus = ["non_evaluee", "non_evaluee", "controle_incompatible"];
+    expect(lire({ etat: "satisfaite", preuve, portee }, { etat: "echouee", preuve, portee, avis: signe("b") })).toEqual([refus, refus]);
+    expect(lire({ etat: "satisfaite", preuve, portee, avis: signe("a", { definition: ref("autre") }) },
+      { etat: "mesuree", preuve, portee, valeur: 0, unite: "%" })).toEqual([refus, refus]);
   });
 });

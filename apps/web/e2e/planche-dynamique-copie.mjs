@@ -13,6 +13,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { graine, semer } from "./lib-etagere-dynamique.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -122,7 +123,7 @@ check("les choix saisis ne sont pas traduits", (await option("Porte").locator("o
 check("« Les 3 copies » : l'option change partout", (await devient("Repere", "B B B")) && (await definitions()) === 1, await valeurs("Repere"));
 await annuler();
 await devient("Repere", "A A A");
-await page.waitForFunction(() => document.querySelector('[data-planche-dynamique-option="LenX"]')?.checkVisibility(), undefined, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector('[data-planche-dynamique-option="LenX"]')?.checkVisibility(), undefined, { timeout: 10_000 }), "option de longueur visible après Annuler");
 check("après Annuler, la section des options reste ouverte pour le composant repris", await option("LenX").isVisible());
 await toutes.focus();
 await page.keyboard.press("ArrowRight");

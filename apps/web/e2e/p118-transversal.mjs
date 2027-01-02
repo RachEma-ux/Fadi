@@ -229,6 +229,8 @@ try {
     await page.locator("[data-planche-menu-item='ouvrir']").click();
     await page.locator(`[data-planche-ouvrir-compte='${PLANCHE}']`).or(page.locator(`[data-planche-ouvrir='${PLANCHE}']`)).first().click();
     await page.waitForSelector("[data-planche-vue] canvas");
+    // La toile de la Planche quittée reste à l'écran pendant l'ouverture : le dessin demandé doit y être avant tout geste.
+    await page.locator(`[data-planche-affichee='${PLANCHE}']`).waitFor({ state: "attached", timeout: DELAI });
   };
   const deuxTemps = async (touche) => {
     await page.locator("[data-planche-vue]").focus();

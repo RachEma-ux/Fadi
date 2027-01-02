@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import type { ChampErreur } from "./champ-erreur";
 
 /** Où se trouve un formulaire : onglet, section (`data-section`) et sélecteur de son bloc. */
@@ -17,6 +17,8 @@ export class Brouillons {
     return { formulaire: this.actifs.size > publier, publication: publier > 0 };
   }
   aucun(): boolean { return this.actifs.size === 0; }
+  /** Sections où un formulaire est commencé. */
+  sections(): string[] { return [...this.actifs].map((l) => l.section); }
   /** Formulaire commencé en premier, où « Revenir au formulaire » ramène ; `null` sans formulaire. */
   premier(): LieuFormulaire | null { return this.actifs.values().next().value ?? null; }
 }
@@ -30,12 +32,4 @@ export function FournisseurBrouillons({ valeur, children }: { valeur: Brouillons
 export function useBrouillon(actif: boolean, onglet: LieuFormulaire["onglet"], section: string, bloc: string): void {
   const b = useContext(Contexte);
   useEffect(() => (actif && b ? b.ajouter({ onglet, section, bloc }) : undefined), [actif, b, onglet, section, bloc]);
-}
-
-/** Vrai si `saisie` a changé depuis l'ouverture du formulaire `cle` (`null` : fermé). */
-export function useModifieeDepuis(cle: string | null, saisie: unknown): boolean {
-  const contenu = JSON.stringify(saisie ?? null);
-  const ouverture = useRef<{ cle: string | null; contenu: string }>({ cle, contenu });
-  if (ouverture.current.cle !== cle) ouverture.current = { cle, contenu };
-  return cle !== null && ouverture.current.contenu !== contenu;
 }

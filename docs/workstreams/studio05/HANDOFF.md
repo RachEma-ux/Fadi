@@ -6,6 +6,12 @@ Mis à jour : 2027-01-02 (UTC).
 
 - **Document ajouté, en PR, non fusionné** : [relevé des écarts](RECETTE/ECARTS-MAQUETTE.md) ; il constate et recommande, aucun écran n'est changé par lui.
 
+## Reprise du second paquet — 2027-01-02
+
+PR #979, après la fusion de #975 (`cd435b951`) : remises vers un dossier de conception (04), contours des variantes insérés
+dans une Planche, méthodes de mesure en révision 2, saisies gardées. État et preuves : [STATUS](STATUS.md),
+[ASP-L12](ASP-L12/HANDOFF.md). Prochaine action : CI entière, DB-3 comprises, puis fusion.
+
 ## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
 
 Prochaine action Studio 05 inchangée ; une tâche à venir est inscrite (fuseau des trajectoires solaires lu au serveur).

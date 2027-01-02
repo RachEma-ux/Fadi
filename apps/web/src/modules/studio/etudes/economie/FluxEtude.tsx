@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { useBrouillon } from "./brouillons";
+import { useFormulaireEtude } from "./etude-quittee";
 import { fluxScenario, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { cadreFlux, indicateursFlux, motifsFlux, saisieDeTaux, tauxDeSaisie, type SaisieTaux } from "./flux";
@@ -31,7 +32,10 @@ export function FluxEtude({ document, scenario, changer, date }: {
   /** Date de référence affichée dans la langue, ou `null` si non déclarée. */
   date: string | null;
 }) {
-  const [saisie, setSaisie] = useState<SaisieTaux>(() => saisieDeTaux(scenario.actualisation));
+  // Un taux complet est dans l'étude ; incomplet, il n'est que dans ce formulaire.
+  const formulaire = useFormulaireEtude<SaisieTaux>("taux", scenario.id);
+  const [initiale] = useState(() => saisieDeTaux(scenario.actualisation));
+  const saisie = formulaire.saisie ?? initiale;
   const f = fluxScenario(document, scenario.id);
   const devise = document.conventions.devise;
   const lecture = tauxDeSaisie(saisie);
@@ -39,8 +43,8 @@ export function FluxEtude({ document, scenario, changer, date }: {
   const ind = indicateursFlux(f, devise, scenario.actualisation, scenario.postes);
   const motifs = f.ok ? motifsFlux(f, scenario.postes) : [];
   const modifierTaux = (s: SaisieTaux) => {
-    setSaisie(s);
     const l = tauxDeSaisie(s);
+    formulaire.modifier(s, l.etat === "incomplet");
     // Ce qui est montré est ce qui sera enregistré : un taux incomplet n'est pas gardé.
     changer((sc) => {
       const { actualisation: _ancien, ...reste } = sc;

@@ -1,6 +1,7 @@
 import { definitionDeCritere, evaluerComparaison, IntentionComparaisonSchema, type IntentionComparaison } from "@parcours/domain-model";
 import { describe, expect, it } from "vitest";
-import { contrainteVide, controlerContrainte, controlerLigne, intentionDeSaisie, ligneVide, lireNombre, lirePoids, ouvrirSaisie, placeRestante, saisieModifiee, saisieValide, seuilExtreme, totalPoids, type LigneCritere } from "./saisie-criteres";
+import { contrainteDe, contrainteVide, controlerContrainte, controlerLigne, intentionDeSaisie, ligneVide, lireNombre, lirePoids, ouvrirSaisie, placeRestante, saisieModifiee, saisieValide, seuilExtreme, totalPoids, type LigneCritere } from "./saisie-criteres";
+import { avisDe, avisPerime, clauseVide, controleValable, definitionDeClause, saisirAvis } from "./saisie-clause";
 import { phraseMaximum } from "./CriteresEtPoids";
 import { MComparaison } from "./messages";
 
@@ -136,4 +137,63 @@ describe("maximum de critères (G7-019)", () => {
       "20 contraintes au plus. Retirez-en une pour en ajouter une autre.",
       "21 contraintes, pour 20 au plus. Toutes restent lisibles. Pour enregistrer une modification, retirez-en 1."]);
   });
+});
+
+describe("clause d'un règlement", () => {
+  const definition = definitionDeClause("reglement", { code: "12", empreinte: "contenu-1" })!;
+  const va = { id: "va", revision: "1" }, vb = { id: "vb", revision: "1" };
+  const avis = { scenario: va, definition, avis: "non_respectee", motif: "Motif de recette" } as const;
+  const clause = { ...clauseVide("2026-12-25"), couche: "reglement", version: "v3", code: "12" };
+  const ligne = { ...contrainteVide("k"), definition, clause };
+  const variantes = [va, vb].map(scenario => ({ scenario, definition: scenario }));
+
+  it("ne propose ni couche, ni clause, ni avis, et dit ce qui manque", () => {
+    const vide = { ...contrainteVide("k"), clause: clauseVide("") };
+    expect(vide.clause).toEqual({ couche: "", version: "", date: "", code: "", avis: [] });
+    expect(controlerContrainte(vide)).toEqual({ couche: true, date: true, clause: true });
+    expect(definitionDeClause("reglement", { code: "12" })).toBeUndefined();
+  });
+
+  it("exige un motif, s'écrit en /3 et se rouvre à l'identique", () => {
+    const sansMotif = { ...ligne, clause: saisirAvis(clause, { ...avis, motif: "  " }) };
+    expect(controlerContrainte(sansMotif)).toEqual({ motif: true });
+    expect(saisieValide({ ...ouvrirSaisie(null), contraintes: [sansMotif] })).toBe(false);
+
+    const intention = intentionDeSaisie({ ...ouvrirSaisie(null), variantes, contraintes: [{ ...ligne, clause: saisirAvis(clause, avis) }] })!;
+    expect(IntentionComparaisonSchema.parse(intention)).toEqual(intention);
+    expect(intention).toMatchObject({ format: "studio.comparison-intent/3", contraintes: [{ definition, controle: { type: "clause", version: "v3", avis: [avis] } }] });
+    const relue = ouvrirSaisie(intention);
+    expect([saisieModifiee(relue), intentionDeSaisie(relue)]).toEqual([false, intention]);
+    // Sans clause, l'intention reste en /2 ; l'avis d'une variante retirée de la comparaison ne s'enregistre pas.
+    expect(intentionDeSaisie({ ...relue, contraintes: [] })?.format).toBe("studio.comparison-intent/2");
+    const [reste] = intentionDeSaisie({ ...relue, variantes: [variantes[1]!] })!.contraintes;
+    expect(reste?.controle).toMatchObject({ avis: [] });
+  });
+
+  it("garde, à revoir, un avis donné pour une autre révision de la variante ou une autre clause", () => {
+    const jugee = saisirAvis(clause, avis);
+    expect(avisDe(jugee, definition, va)).toEqual({ avis, aRevoir: false });
+    expect(avisDe(jugee, definition, { ...va, revision: "2" })).toEqual({ avis, aRevoir: true });
+    expect(avisDe(jugee, { ...definition, revision: "contenu-2" }, va)?.aRevoir).toBe(true);
+    expect(avisDe(jugee, definition, vb)).toBeNull();
+    expect(saisirAvis(jugee, { ...avis, avis: "" }).avis).toEqual([]);
+  });
+
+  it("ne montre un contrôle enregistré que si la saisie n'a rien changé qui le concerne", () => {
+    const jugee = saisirAvis(clause, avis);
+    const enregistree = contrainteDe({ ...ligne, clause: jugee })!;
+    const controle = { contrainteId: "k", definition, etat: "non_evaluee", motif: "avis_absent" } as const;
+    const valable = (saisie: typeof jugee, scenario = va) => controleValable(controle, enregistree, saisie, definition, scenario);
+    expect(valable(jugee)).toBe(controle);
+    // L'avis d'une autre variante ne retire pas celui-ci.
+    expect(valable(saisirAvis(jugee, { ...avis, scenario: vb }))).toBe(controle);
+    expect(valable(saisirAvis(jugee, { ...avis, motif: "Autre" }))).toBeNull();
+    expect(valable({ ...jugee, date: "2026-12-26" })).toBeNull();
+    expect(controleValable(controle, enregistree, jugee, { ...definition, revision: "contenu-2" }, va)).toBeNull();
+  });
+});
+
+it("ne tient plus pour conclue une clause dont l'avis est à revoir", () => {
+  expect((["satisfaite", "echouee", "sans_objet", "non_evaluee", null] as const).map(etat => [avisPerime(etat, true), avisPerime(etat, false)]))
+    .toEqual([[true, false], [true, false], [false, false], [false, false], [false, false]]);
 });
