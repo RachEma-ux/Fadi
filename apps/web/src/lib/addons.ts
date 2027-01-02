@@ -2,12 +2,13 @@
  * Page « Extensions » de la barre latérale (maquettes validées le 25 novembre 2026) : ce que le compte a installé et
  * ce que la plateforme propose encore. Les données viennent de `GET /sandbox/preferences` (choix du compte et catalogue
  * réglé par la plateforme) ; installer ou désinstaller réécrit le seul champ `extensions` des préférences, les autres
- * sont renvoyés tels que lus. Les règles sont celles du paquet du Sandbox (`choixEffectif`).
+ * sont renvoyés tels que relus juste avant. Les règles sont celles du paquet du Sandbox (`choixEffectif`).
  */
 import {
-  EXTENSIONS_SANDBOX, basculerExtension, choixEffectif, contenuExtension, extensionProposee, lireCatalogue, lireFichesPaquetsCompte, lirePreferencesSandbox, nomFichierPaquet,
+  EXTENSIONS_SANDBOX, PREFERENCES_SANDBOX_DEFAUT, basculerExtension, choixEffectif, contenuExtension, extensionProposee, lireCatalogue, lireFichesPaquetsCompte, lirePreferencesSandbox, nomFichierPaquet,
   type EtatExtension, type EtatPaquet, type ExtensionSandbox, type FicheCatalogue, type FichePaquetCompte, type OriginePaquet, type PreferencesSandbox, type TexteBilingue,
 } from "@parcours/sandbox-planche-model";
+import { unOngletALaFois } from "../modules/sandbox/preferences/fusion-preferences";
 import { reporterExtensionDansCopie } from "../modules/sandbox/preferences/usePreferencesSandbox";
 import { apiRequest } from "./api";
 
@@ -28,9 +29,13 @@ export const addonsApi = {
   lire: async (): Promise<EtatExtensionsCompte> => lire(await apiRequest<unknown>("/sandbox/preferences")),
   /** Installe (`true`) ou désinstalle (`false`) une extension pour le compte ; renvoie l'état relu du serveur. */
   basculer: async (etat: EtatExtensionsCompte, id: string, installee: boolean): Promise<EtatExtensionsCompte> => {
-    const p = etat.preferences;
-    const corps = { profil: p.profil, barrePersonnelle: p.barrePersonnelle, favoris: p.favoris, regroupements: p.regroupements, extensions: basculerExtension(p.extensions, id, installee) };
-    const reponse = await apiRequest<unknown>("/sandbox/preferences", { method: "PUT", body: JSON.stringify(corps) });
+    const reponse = await unOngletALaFois(async () => {
+      // Une Planche ouverte dans un autre onglet a pu changer le compte depuis l'affichage de la page.
+      const lu = lire(await apiRequest<unknown>("/sandbox/preferences")).preferences;
+      const p = lu === PREFERENCES_SANDBOX_DEFAUT ? etat.preferences : lu;
+      const corps = { profil: p.profil, barrePersonnelle: p.barrePersonnelle, favoris: p.favoris, regroupements: p.regroupements, extensions: basculerExtension(p.extensions, id, installee) };
+      return apiRequest<unknown>("/sandbox/preferences", { method: "PUT", body: JSON.stringify(corps) });
+    });
     // La Planche garde sa propre copie des préférences : le geste y est reporté, sinon une copie en attente l'annulerait.
     const compte = (reponse as { compte?: unknown } | null)?.compte;
     if (typeof compte === "string") reporterExtensionDansCopie(compte, id, installee);
