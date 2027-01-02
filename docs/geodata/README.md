@@ -191,7 +191,8 @@ zones à la demande sans version importée ; ce qu'elles qualifient et ce qu'ell
 
 ## Données lourdes hors du suivi Git (X-343)
 
-Les fichiers de données de 500 000 octets et plus de `sources/donnees/` ne sont plus suivis par Git. Les sources provisoires
+Les fichiers de données de 500 000 octets et plus de `sources/donnees/` ne sont plus suivis par Git, sauf ceux que la liste
+nomme dans `suivis` : ils restent des fichiers ordinaires du dépôt et n'entrent dans aucune archive. Les sources provisoires
 restent suivies : leurs droits ne sont pas établis, elles n'entrent jamais dans une archive publiée. `docs/geodata/donnees-lourdes.json` garde pour chacun son chemin, sa taille, son empreinte SHA-256 et son archive ;
 les fiches, qui portent la même empreinte, restent suivies et ne changent pas.
 

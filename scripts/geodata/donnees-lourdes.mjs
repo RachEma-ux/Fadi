@@ -11,6 +11,8 @@
  *   node scripts/geodata/donnees-lourdes.mjs --retirer <chemin>   sort un fichier de la liste et du `.gitignore` : il est
  *        abandonné, ou sa nouvelle édition, sous 500 000 octets, redevient suivie par Git
  *
+ * Les chemins de `suivis`, dans la liste, restent des fichiers ordinaires du dépôt : jamais rangés dans une archive.
+ *
  * Seul `donnees/` est concerné : une source provisoire (`provisoires/`) n'a pas de droits établis, elle n'entre jamais dans
  * une archive publiée. Chaque archive porte `LICENCES.md`, tiré des fiches, avec l'adresse de chaque licence ; un fichier sans
  * fiche, dont la fiche refuse le partage ou le téléchargement, ou dont la licence n'a pas d'adresse connue, arrête la préparation.
@@ -47,6 +49,8 @@ export function lireListe(racine = RACINE) {
     if (!archives.has(f.archive)) throw new Error(`Données lourdes : archive inconnue (${f.archive}).`);
     vus.add(f.chemin);
   }
+  const double = (l.suivis ?? []).find((c) => !CHEMIN.test(c) || vus.has(c));
+  if (double) throw new Error(`Données lourdes : fichier à la fois suivi et archivé, ou chemin refusé (${double}).`);
   return l;
 }
 
@@ -251,7 +255,8 @@ export function preparer(nom, racine = RACINE) {
   if (!/^donnees-geodata-[a-z0-9-]{1,40}$/.test(nom)) throw new Error("Nom d'archive attendu : donnees-geodata-<édition>.");
   const liste = lireListe(racine);
   if (liste.archives.some((a) => a.nom === nom)) throw new Error(`L'archive ${nom} existe déjà : choisir une nouvelle édition.`);
-  const nouveaux = fichiersLourds(racine).filter((c) => !liste.fichiers.some((f) => f.chemin === c && etatFichier(racine, f) === "conforme"));
+  const suivis = new Set(liste.suivis);
+  const nouveaux = fichiersLourds(racine).filter((c) => !suivis.has(c) && !liste.fichiers.some((f) => f.chemin === c && etatFichier(racine, f) === "conforme"));
   if (nouveaux.length === 0) throw new Error("Aucun fichier lourd nouveau.");
   const refuse = nouveaux.find((c) => !CHEMIN.test(c));
   if (refuse) throw new Error(`Nom de fichier refusé : ${refuse}.`);

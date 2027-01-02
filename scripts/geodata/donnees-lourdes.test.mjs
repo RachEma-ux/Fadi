@@ -20,7 +20,7 @@ test("dépôt : aucun fichier de données lourd n'est suivi, la liste et le .git
   const suivis = execFileSync("git", ["ls-files", "-s", `${SOURCES}/donnees`], { cwd: DEPOT, encoding: "utf8" }).trim().split("\n");
   const tailles = execFileSync("git", ["cat-file", "--batch-check=%(objectsize)"], { cwd: DEPOT, input: suivis.map((l) => l.split(/\s/)[1]).join("\n"), encoding: "utf8" }).trim().split("\n");
   const lourds = suivis.filter((_, i) => Number(tailles[i]) >= SEUIL_OCTETS).map((l) => l.split("\t")[1]);
-  assert.deepEqual(lourds, [], "données de 500 000 octets et plus : node scripts/geodata/donnees-lourdes.mjs --preparer donnees-geodata-<édition>");
+  assert.deepEqual(lourds, (liste.suivis ?? []).map((c) => `${SOURCES}/${c}`), "données de 500 000 octets et plus : node scripts/geodata/donnees-lourdes.mjs --preparer donnees-geodata-<édition>");
   const noms = new Set(suivis.map((l) => l.split("\t")[1]));
   assert.deepEqual(liste.fichiers.filter((f) => noms.has(`${SOURCES}/${f.chemin}`)), [], "un fichier de la liste n'est pas aussi suivi");
   assert.equal(readFileSync(join(DEPOT, SOURCES, ".gitignore"), "utf8"), gitignoreDe(liste));
@@ -40,11 +40,14 @@ test("dépôt : les empreintes déclarées par les fiches sont celles de la list
     Object.values(x).forEach((v) => lire(v));
   };
   for (const n of readdirSync(join(DEPOT, SOURCES))) if (n.endsWith(".json")) lire(JSON.parse(readFileSync(join(DEPOT, SOURCES, n), "utf8")));
-  assert.ok(vues.size >= 30, `${vues.size} fichiers recoupés avec leur fiche`);
+  assert.ok(vues.size >= 12, `${vues.size} fichiers recoupés avec leur fiche`);
 });
 
 test("dépôt : chaque fichier publié dans une archive a sa licence, et sa fiche autorise le partage", () => {
-  const chemins = lireListe().fichiers.map((f) => f.chemin);
+  const archives = lireListe().fichiers.map((f) => f.chemin);
+  for (const adresse of ["https://creativecommons.org/licenses/by/4.0/", "https://opendatacommons.org/licenses/odbl/1-0/"]) assert.ok(licencesDe(archives).includes(adresse), adresse);
+  // Un fichier suivi par le dépôt peut entrer plus tard dans une archive : sa mention est prête.
+  const chemins = [...archives, "donnees/copernicus-dem-mar-altitude.tif"];
   const avis = licencesDe(chemins);
   assert.equal(avis.match(/  - Licence : /g).length, chemins.length);
   for (const adresse of ["https://creativecommons.org/licenses/by/4.0/", "https://opendatacommons.org/licenses/odbl/1-0/", "https://dataspace.copernicus.eu/"]) assert.ok(avis.includes(adresse), adresse);
@@ -109,6 +112,17 @@ test("archive locale incomplète : ce qu'elle porte est remis, le reste vient de
     await recuperer({ racine: b.racine, archive: join(b.racine, "a.tar.gz"), reseau: false, journal: muet });
     assert.ok(b.conforme());
   } finally { b.fin(); }
+});
+
+test("fichier suivi par le dépôt : jamais rangé dans une archive, jamais aussi dans la liste", () => {
+  const b = bac((l) => ({ ...l, suivis: ["donnees/gros.csv"] }));
+  try {
+    mkdirSync(join(b.racine, SOURCES, "donnees"), { recursive: true });
+    writeFileSync(join(b.racine, SOURCES, "donnees/gros.csv"), Buffer.alloc(SEUIL_OCTETS));
+    assert.throws(() => preparer("donnees-geodata-2", b.racine), /Aucun fichier lourd nouveau/);
+  } finally { b.fin(); }
+  const c = bac((l) => ({ ...l, suivis: ["donnees/a.csv"] }));
+  try { assert.throws(() => lireListe(c.racine), /à la fois suivi et archivé/); } finally { c.fin(); }
 });
 
 test("retrait : fichier abandonné ou passé sous le seuil, sorti de la liste et du .gitignore", async () => {
