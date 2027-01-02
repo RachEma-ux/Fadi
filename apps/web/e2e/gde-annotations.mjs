@@ -16,7 +16,7 @@ const options=["illustratif","estime","mesure","calcule"].map((statut,i)=>({couc
     code:"t08",unite:"m",valeur:i===2?0:i,position:ancre}}));
 // Preuves de remplacement, une par essai : jamais vues avant, donc absentes de l'historique relu.
 for(const i of [4,5])options.push({...options[3],preuve:{...options[3].preuve,indicateurId:"i"+i,valeur:i}});
-const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
+const serveur=await createServer({appType:"custom",root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
   esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]}});
 await serveur.listen();
 const origine=serveur.resolvedUrls.local[0];
