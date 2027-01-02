@@ -359,6 +359,19 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
     expect([w.serveur.version, w.connues.v["p"], ici.annonces.at(-1)?.genre]).toEqual([2, 2, "enregistre"]);
   });
 
+  it("version du compte posée mais pas écrite dans le navigateur : un autre envoi ne range pas sa version, puis elle l'est une fois écrite", async () => {
+    const w = monde();
+    const ici = w.page(new Map());
+    await ici.ecrire(2);
+    w.ecrireServeur("P", dessin(3), 1);
+    const etat: EtatServeur = { genre: "enregistre", version: 2, modifieLe: "t" };
+    await ici.s.adopterSi("p", 2, () => true, () => Promise.reject(new Error("place pleine")), { nom: "P", modele: dessin(3), etat });
+    await ici.s.resoudre("q", { genre: "adopter", version: 7 });
+    expect(w.connues.v).toEqual({ p: 1, q: 7 });
+    await ici.ecrire(3);
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([2, 2]);
+  });
+
   it("réponse perdue d'un dessin pas écrit dans le navigateur : reconnu par cette page, jamais par la suivante", async () => {
     for (const suivante of [false, true]) {
       const w = monde();

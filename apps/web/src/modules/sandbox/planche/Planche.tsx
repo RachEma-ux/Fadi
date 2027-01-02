@@ -5485,6 +5485,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const nom = nomAffiche(courante());
           sauvegarde.invalider();
           await supprimerDocument(id);
+          sansCopieRef.current.delete(id);
           await supprimerJournal(id).catch(() => undefined);
           await supprimerVersions(id);
           // Lot 7 : retirée aussi du serveur, à la version connue (une version plus récente ailleurs y reste).

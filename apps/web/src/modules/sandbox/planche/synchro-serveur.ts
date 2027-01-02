@@ -210,8 +210,9 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   const adopterReprise = async (id: string, r: RepriseCompte, depasse: (suivante: Demande) => boolean, ranger = true) => {
     const v = await lesVersions();
     if (arretee()) return;
-    v[id] = r.version;
     if (ranger) retenues.delete(id);
+    else if (!retenues.has(id)) retenues.set(id, v[id] ?? 0);
+    v[id] = r.version;
     oublierEcrits(id);
     const suivante = enAttente.get(id);
     if (suivante && depasse(suivante)) enAttente.delete(id);
@@ -237,6 +238,12 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     repris.delete(id);
     if (arretee()) return;
     if (deja && base > 0 && demande.operations.length === 0 && deja.texte === texteDe(demande.nom, demande.modele)) {
+      // Repris du compte sans place pour l'écrire, puis écrit : sa version peut enfin être rangée.
+      if (retenues.has(id) && (await demande.range)) {
+        if (arretee()) return;
+        retenues.delete(id);
+        await rangerVersions(v);
+      }
       ecritAccepte(id, empreinte);
       return d.annoncer(id, deja.etat);
     }
@@ -423,8 +430,10 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         const v = await lesVersions();
         if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
         const ecrit = await ecrire().then(() => true, () => false);
-        v[id] = version;
+        // Écriture impossible : un autre envoi range toutes les versions, celle-ci y garde l'ancienne.
         if (ecrit) retenues.delete(id);
+        else if (!retenues.has(id)) retenues.set(id, v[id] ?? 0);
+        v[id] = version;
         if (dessin) repris.set(id, { texte: texteDe(dessin.nom, dessin.modele), etat: dessin.etat });
         oublierEcrits(id);
         if (ecrit) await rangerVersions(v);
