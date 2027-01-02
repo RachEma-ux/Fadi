@@ -66,11 +66,19 @@ const CLASSE_DE = new Map(CLASSES.flatMap(([c, l]) => l.map((path) => [path, c])
 /** Classe d'un chemin servi : celle de la liste anticipée ; un fichier inconnu de la liste est un module facultatif. */
 const classeDe = (path) => (path === SHELL ? "coquille" : path === CARTE ? "profil" : CLASSE_DE.get(path) ?? "facultatif");
 const cacheDe = (path) => caches.open(CACHES_BUILD[classeDe(path)]);
+/**
+ * Recherche d'un fichier statique de l'application, sans tenir compte de `Vary`. Le serveur répond « Vary: Origin » partout ;
+ * la mise en cache part sans en-tête `Origin`, alors que le navigateur en envoie un pour le script, la feuille de style et
+ * les morceaux de la page (`crossorigin`). Avec `Vary`, le fichier gardé n'était donc jamais retrouvé : page blanche sans
+ * réseau. Le contenu de ces fichiers ne dépend pas de la page qui les demande. Seuls les chemins `STATIC` et le pictogramme
+ * du site passent ici ; les réponses de l'API ne sont ni interceptées ni gardées.
+ */
+const FICHIER_STATIQUE = { ignoreVary: true };
 /** Réponse d'un des caches de CE build (les trois classes). */
 async function dansCeBuild(request) {
   for (const nom of NOMS_BUILD) {
     if (!(await caches.has(nom))) continue;
-    const r = await (await caches.open(nom)).match(request);
+    const r = await (await caches.open(nom)).match(request, FICHIER_STATIQUE);
     if (r) return r;
   }
   return undefined;
@@ -172,7 +180,7 @@ async function cacheFirst(request, url) {
   // Morceau empreint d'un build précédent encore ouvert (mise à jour en cours) : son nom fixe son contenu, il ne peut
   // pas être périmé. Un fichier non empreint (Parcelle) n'est jamais lu dans un autre cache.
   if (HASHED.test(url.pathname)) {
-    const ancien = await caches.match(request);
+    const ancien = await caches.match(request, FICHIER_STATIQUE);
     if (ancien) return ancien;
   }
   const response = await fetch(request);
@@ -205,7 +213,7 @@ async function staticPage(request, url) {
     if (response.ok && admis(url)) await garder(cacheDe(url.pathname), url.pathname, response.clone());
     return response;
   } catch (err) {
-    const cached = await (await cacheDe(url.pathname)).match(request, { ignoreSearch: true });
+    const cached = await (await cacheDe(url.pathname)).match(request, { ...FICHIER_STATIQUE, ignoreSearch: true });
     if (cached) return cached;
     throw err;
   }

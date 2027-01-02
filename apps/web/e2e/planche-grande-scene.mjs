@@ -112,11 +112,18 @@ const image = async () => {
   return prise;
 };
 const ecran = (p) => page.evaluate((q) => window.fadiPlanche.versEcran(q), p);
-/** Dessus d'une boîte, pointé à la souris ou au doigt ; la sélection doit être cette boîte. */
+/**
+ * Dessus d'une boîte, pointé à la souris ou au doigt ; la sélection doit être cette boîte. La sélection d'avant est vidée :
+ * elle agrandit la barre d'actions, qui couvre au téléphone le haut du dessin. Un point couvert est dit, jamais touché.
+ */
 const pointer = async (n, i, j) => {
   const c = centre(n), id = `o${1000 + n * COTE * COTE + i * COTE + j}`, p = await ecran({ x: c.x + i * 2 + 0.5, y: c.y + j * 2 + 0.5, z: 1 });
   if (!p) return "hors de l'image";
+  await page.evaluate(() => window.fadiPlanche.choisir([]));
+  await page.waitForFunction(() => window.fadiPlanche.selection().length === 0);
   const r = await place(), [x, y] = [r.x + p.x, r.y + p.y];
+  const dessus = await page.waitForFunction(([a, b]) => document.elementFromPoint(a, b)?.tagName === "CANVAS", [x, y], { timeout: 5000 }).then(() => true, () => false);
+  if (!dessus) return `${id} couverte par l'interface`;
   if (TELEPHONE) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   await page.waitForTimeout(120);
