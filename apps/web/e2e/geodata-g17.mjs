@@ -16,7 +16,7 @@ const zone = { id: "zone-test", revision: 3, nature: "zone", nom: exemple.commun
   provenanceDetail: exemple.sourceBlock, geometrie: {type:"Polygon",coordinates:[[...points,points[0]]]} };
 const couches = ["alpha","beta"].map((coucheId,i) => ({ coucheId, versionId: coucheId + "-v1",
   opacite: 1, visible: true, filtre: null, style:{mode:"simple", couleur: i ? "#666699" : "#cc7711"} }));
-const serveur = await createServer({ root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
+const serveur = await createServer({ appType: "custom", root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
   esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]} });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
@@ -49,7 +49,8 @@ try {
     const controles = d.locator('[data-gd-reglage="carte"]');
     const legende = d.locator("[data-gd-legende-couche]");
     const ordre = async (ids) => {
-      await legende.first().waitFor();
+      // La légende est pliée à l’ouverture (GDE-L13) : son ordre se lit sans la déplier.
+      await legende.first().waitFor({state:"attached"});
       assert.deepEqual(await legende.evaluateAll(ls=>ls.map(l=>l.dataset.gdLegendeCouche)),ids);
     };
     await d.getByText(fr?"Irradiation non évaluée":"Irradiation not assessed",{exact:true}).waitFor();

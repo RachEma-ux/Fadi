@@ -178,6 +178,9 @@ try {
     assert.equal(await soleil.getByLabel("Nord du modèle (°)").count(), 0);
     await replier("Emplacement");
     await deplier("Course du soleil");
+    // Le bouton du schéma de la famille garde son libellé sur une ligne, à côté de la vue du soleil.
+    const agrandir = studio.getByRole("button", { name: "Agrandir", exact: true });
+    assert.ok((await agrandir.evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b.lastChild); return r.getClientRects().length; })) === 1, "« Agrandir » tient sur une ligne");
     await capture("soleil-depliee");
     await deplier("Tableau sur une heure");
     await lignes.nth(5).waitFor();

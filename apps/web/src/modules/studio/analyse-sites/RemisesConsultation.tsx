@@ -26,8 +26,10 @@ const pastille = (etat: EtatRemise, revision: number): [string, string] => ({
 const refusDit = (code: string) => (R.refus as Record<string, string>)[code] ?? R.refus.autre;
 
 /** `etude` : chemin de l'API de l'étude ; `projet` : projet de rattachement, pour ouvrir le dessin. */
-export function RemisesConsultation({ etude, publication, projet }: {
+export function RemisesConsultation({ etude, publication, projet, refusee }: {
   etude: string; publication: { readonly id: string; readonly revision: number }; projet: string;
+  /** Un geste a été refusé, ou la relecture dit la publication suspendue : l'aperçu ouvert est à redemander au serveur. */
+  refusee: () => Promise<void>;
 }) {
   const [lecture, setLecture] = useState<Lecture>({ etat: "chargement" });
   const [enCours, setEnCours] = useState(false);
@@ -35,10 +37,16 @@ export function RemisesConsultation({ etude, publication, projet }: {
   const [aRetirer, setARetirer] = useState<Remise | null>(null);
   const demande = useRef<{ cle: string; requestId: string } | null>(null);
   const vivant = useRef(true);
+  const redemander = useRef(refusee);
+  redemander.current = refusee;
   const chemin = `${etude}/publications/${publication.id}/remises`;
 
   const lire = (signal?: AbortSignal) => apiRequest<unknown>(chemin, { cache: "no-store", ...(signal ? { signal } : {}) }).then(lireRemises, () => null)
-    .then((lues) => { if (!signal?.aborted && vivant.current) setLecture(lues ? { etat: "lues", remises: lues } : { etat: "illisible" }); });
+    .then((lues) => {
+      if (signal?.aborted || !vivant.current) return;
+      if (lues && lues.motif !== null) void redemander.current();
+      setLecture(lues ? { etat: "lues", remises: lues } : { etat: "illisible" });
+    });
   useEffect(() => {
     vivant.current = true;
     const c = new AbortController();
@@ -57,6 +65,7 @@ export function RemisesConsultation({ etude, publication, projet }: {
     try {
       await action();
     } catch (e) {
+      if (e instanceof ApiError) await redemander.current();
       dit = { producteur, refus: true, texte: refusDit(e instanceof ApiError ? e.code : "") };
     }
     await lire();

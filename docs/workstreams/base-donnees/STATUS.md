@@ -2,6 +2,11 @@
 
 Mis à jour : 2027-01-02 (UTC).
 
+## Saisies gardées pendant la session (02.01.2027)
+
+- **Implémenté, en PR, non fusionné** : les saisies en cours restent d'un écran à l'autre tant que la session dure, et la déconnexion voulue
+  prévient avant de les effacer ([plan](PLAN.md)). Essais et recettes du lot joués en local ; DB-3 et recettes de bout en bout : CI.
+
 ## État
 
 **En cours** — BD-1 à BD-3, BD-4 (en partie), la part dépôt de BD-5 / BD-6, BD-7 (en partie) et BD-8 (en partie) **implémentés** sur les branches locales empilées `fix/bd-1-garde-fous`, `feat/bd-2-migrations`, `feat/bd-3-index`, `perf/bd-4-requetes`, `ops/bd-5-6-exploitation-rgpd`, `feat/bd-7-navigateur`, `feat/bd-8-geodata`, puis `feat/bd-decisions-proprietaire` (décisions D-BD-1 à D-BD-12, BD-4.8, BD-9.1, 9.2, 9.3, 9.5, 9.6) (non poussées, sans Issue ni PR) ; suites API sur base non exécutées ici (garde DB-3, CI seulement). Ne pas assimiler à un travail accepté.

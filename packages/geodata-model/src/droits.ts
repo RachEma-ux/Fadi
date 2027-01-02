@@ -53,7 +53,7 @@ export const ROLES_GEODATA = ["gestionnaire-donnees", "responsable-publication",
 export type RoleGeoData = (typeof ROLES_GEODATA)[number];
 export const estRoleGeoData = (x: unknown): x is RoleGeoData => typeof x === "string" && (ROLES_GEODATA as readonly string[]).includes(x);
 
-export const CAPACITES = ["consulter", "composer", "importer", "exporter", "preparer-version", "publier-version", "gerer-roles", "organiser-catalogue", "preparer-acquisition", "autoriser-acquisition", "regler-fournisseurs", "gerer-gabarits-contexte"] as const;
+export const CAPACITES = ["consulter", "composer", "importer", "exporter", "preparer-version", "publier-version", "gerer-roles", "moderer-styles", "organiser-catalogue", "preparer-acquisition", "autoriser-acquisition", "regler-fournisseurs", "gerer-gabarits-contexte"] as const;
 export type Capacite = (typeof CAPACITES)[number];
 
 /**
@@ -77,5 +77,7 @@ export function capacitesDe(roles: readonly RoleGeoData[]): ReadonlySet<Capacite
   if (roles.includes("administrateur")) c.add("gerer-roles");
   // Gabarits de jeu de contexte (T12, choix 4) : administrateur GeoData seul.
   if (roles.includes("administrateur")) c.add("gerer-gabarits-contexte");
+  // Retirer un style partagé, dont le nom est lu par tous les comptes (GEO-051).
+  if (roles.includes("administrateur")) c.add("moderer-styles");
   return c;
 }

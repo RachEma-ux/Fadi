@@ -2,6 +2,10 @@
 
 Mis à jour : 2027-01-02 (UTC).
 
+## Écarts entre la maquette et l'application (02.01.2027)
+
+- **Document ajouté, en PR, non fusionné** : [relevé des écarts](RECETTE/ECARTS-MAQUETTE.md) ; il constate et recommande, aucun écran n'est changé par lui.
+
 ## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
 
 `TASKS.md` : ajout en « À venir » de la lecture du fuseau des trajectoires solaires dans les tables du serveur (`fuseau-solaire/1`, décision F17 du 22.12.2026). Rien n'est encore codé pour Studio 05 dans cette tête.
@@ -21,6 +25,8 @@ ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : famille
 ASP-L08 (mobilité et services) livré sur ASP-L07 : familles 07 et 08, route GeoData sans migration, capacité et isochrones non évaluées. Voir ASP-L08/STATUS.md.
 
 ASP-L11 (scénarios Sandbox et Dessin) livré sur la base 9b04bffb : migration 0125, reçus figés par révision d’étude, section pliée par défaut. Voir ASP-L11/STATUS.md.
+
+Lot E48 (25.12) : quatre recettes nouvelles. `studio05-droits-export` (QA-28 : dossier et impression relus en PDF, refus après retrait, aucune copie gardée), `studio05-ratios-base` (QA-16 : dénominateurs, zone redessinée pendant le calcul), `studio05-anglais` (QA-33 : sept onglets, seize familles, trois états), `tablette-cibles` (FA-095). Deux corrections : une publication que le serveur ne sert plus quitte l’écran, les droits sur le projet se lisent en anglais. Écarts avec la maquette et recommandations : [ECARTS-MAQUETTE](RECETTE/ECARTS-MAQUETTE.md).
 
 ## Points ouverts
 

@@ -158,7 +158,9 @@ try {
         const demandeRelance = page.waitForRequest(estLectureSelection);
         if (cause === "conflit") {
           await page.locator("[data-gd-source-retirer]").click();
-          await page.locator("[data-gd-source-retenues-avis]").waitFor({ state: "visible" });
+          // G5-001 : la relecture est dite en cours ; l'avis « relue » n'arrive qu'avec la réponse.
+          await page.locator("[data-gd-source-retenues-relecture-en-cours]").waitFor({ state: "visible" });
+          assert.equal(await page.locator("[data-gd-source-retenues-avis]").count(), 0);
         } else {
           const blocRetenues = page.locator('[data-gd-source-bloc="retenues"]');
           await blocRetenues.getByRole("button", { name: motifs[langue].reessayer, exact: true }).click();

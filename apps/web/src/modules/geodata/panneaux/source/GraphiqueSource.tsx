@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { presentationNative as m } from "./messages";
+import "./GraphiqueSource.css";
 
 const largeurNative = 560;
 const formatExact = {

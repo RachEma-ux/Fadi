@@ -38,6 +38,18 @@ export function poserCompteDesEnvois(id: string | null): void {
 /** Interrompu quand le compte affiché change. À relever au départ d'une suite d'envois, jamais au moment d'envoyer. */
 export const signalDuCompte = (): AbortSignal => (compte?.fin ?? new AbortController()).signal;
 
+/**
+ * `fetch` lié au compte affiché maintenant, pour un cadre ouvert dans la page (outil Parcelle) : ses envois passent les deux
+ * barrières, et s'arrêtent avec ce compte même si le cadre vit encore quand un autre s'affiche.
+ */
+export function envoisDuCompteAffiche(cible: Pick<typeof globalThis, "fetch"> = globalThis): typeof fetch {
+  const signal = signalDuCompte();
+  return async (entree, init) => {
+    signal.throwIfAborted();
+    return cible.fetch(entree, { ...init, signal: reunir(init?.signal, signal) });
+  };
+}
+
 const reunir = (a: AbortSignal | null | undefined, b: AbortSignal): AbortSignal => {
   if (!a) return b;
   if (typeof AbortSignal.any === "function") return AbortSignal.any([a, b]);

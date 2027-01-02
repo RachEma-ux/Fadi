@@ -11,7 +11,7 @@
 import { existsSync } from "node:fs";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { LIMITES_FOND_MONDIAL, lireDemandeSurface, motifEchecExport, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
+import { LIMITES_FOND_MONDIAL, lireDemandeSurface, motifEchecExport, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain, lireBandes } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
@@ -267,7 +267,10 @@ terrainRouter.get("/terrain/tuiles/:versionId/:style/:z/:x/:y", service(async (r
   const plage = req.query["min"] !== undefined && req.query["max"] !== undefined ? [nombre(req.query["min"], "min", -12_000, 10_000), nombre(req.query["max"], "max", -12_000, 10_000)] as [number, number] : null;
   // Orientation : seuil de pente choisi par la personne ; absent, seules les pentes nulles sont sans orientation.
   const penteMin = style === "orientation" && req.query["pente-min"] !== undefined ? nombre(req.query["pente-min"], "pente minimale", 0, 90) : null;
-  const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage, penteMin).catch((e: unknown) => {
+  // Bandes d'altitude (GEO-055) : limites et couleurs choisies par la personne, portées par l'adresse.
+  const bandes = style === "altitude" && req.query["bandes"] !== undefined ? lireBandes(req.query["bandes"]) : null;
+  if (style === "altitude" && req.query["bandes"] !== undefined && !bandes) throw new ServiceRefuse(400, "invalid_input", "Bandes d'altitude : 1 à 9 limites croissantes et une couleur par bande attendues.");
+  const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage, penteMin, bandes).catch((e: unknown) => {
     // Fond mondial : « chargement » (délai dépassé, le cache se remplit) ou « indisponible » : la carte réessaie plus tard.
     if (e instanceof ServiceRefuse && e.statut === 503) { res.setHeader("Retry-After", "3"); res.setHeader("X-Terrain-Etat", e.code === "chargement" ? "chargement" : "indisponible"); res.setHeader("Cache-Control", "private, no-store"); }
     throw e;
@@ -276,6 +279,18 @@ terrainRouter.get("/terrain/tuiles/:versionId/:style/:z/:x/:y", service(async (r
   res.setHeader("Cache-Control", "private, max-age=3600");
   res.setHeader("Vary", "Cookie");
   res.send(png);
+}));
+
+/**
+ * Image du relief (GEO-055) : le relief n'appartient pas à la carte enregistrée, son droit d'export se juge donc ici, sur la
+ * version affichée. Seulement après cet accord le navigateur compose l'image, avec l'attribution rendue.
+ */
+terrainRouter.post("/terrain/versions/:versionId/image", service(async (req, res) => {
+  const s = await sourcePubliee(pool, String(req.params["versionId"]));
+  exigerUsage(s, "tuiles");
+  exigerUsage(s, "export");
+  await journal(req.user!.id, "terrain.image", s.id, "succes");
+  res.json({ versionId: s.id, titre: s.titre, attribution: s.etiquette ? `${s.attribution} — ${s.etiquette}` : s.attribution });
 }));
 
 /** Comparaison d'un MNT et d'un MNS (GEO-245) : bornée par compte, chaque appel relit les deux grilles. */
@@ -424,14 +439,14 @@ const motifLu = (req: Request): string => {
 };
 /** Rôle relu sous verrou dans la transaction du geste : retiré entre-temps, rien n'est écrit. */
 const relirePublication = (req: Request): Autorisation => async (c) => {
-  if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+  if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « Responsable de publication » requis.");
 };
 
 terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => {
   const caps = await capacites(req.user!.id);
   if (!caps.has("publier-version")) {
     await journal(req.user!.id, "terrain.publication.refusee", String(req.params["id"]), "refus");
-    throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+    throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « Responsable de publication » requis.");
   }
   const c = await pool.connect();
   try {
@@ -446,7 +461,7 @@ terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => 
 async function exigerPublication(req: Request, action: string): Promise<void> {
   if ((await capacites(req.user!.id)).has("publier-version")) return;
   await journal(req.user!.id, action, req.params["id"] === undefined ? null : String(req.params["id"]), "refus");
-  throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+  throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « Responsable de publication » requis.");
 }
 
 /** Reliefs à publier, publiés, remplacés et retirés (Administration GeoData), avec le nombre de diagrammes qui les lisent. */

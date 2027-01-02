@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type {
   ElementPortfolio, EtatFamillesPortfolio, FamillePortfolio, LectureVersionPortfolio,
   PropositionPortfolio, ReferencePortfolio, VersionPortfolio,
@@ -99,10 +99,9 @@ export async function enregistrerVersionPortfolio(tx: Tx, autorite: AutoritePort
   }
   const [tete] = await tx.select(metadonneesEtEmpreinte).from(v).where(eq(v.dossier, c.dossier)).orderBy(desc(v.version)).limit(1);
   if ((tete?.version ?? null) !== p.parent) {
-    // Deux demandes concurrentes, même base et contenu => la même version, jamais une version supplémentaire.
-    const [identique] = await tx.select(metadonnees).from(v).where(and(eq(v.dossier, c.dossier),
-      p.parent === null ? isNull(v.parent) : eq(v.parent, p.parent), eq(v.sha256, sha256))).limit(1);
-    return identique ? { etat: "rejoue", version: versVersion(identique) } : { etat: "conflit" };
+    // Même contenu sous une autre clé : la clé de cette demande n'est rangée nulle part, elle ne peut pas être dite
+    // enregistrée. Seule la clé gardée avec la version rejoue ; l'autre auteur relit la tête et décide.
+    return { etat: "conflit" };
   }
   const [cree] = await tx.insert(v).values({
     dossier: c.dossier, demande: cleDemande, version: (tete?.version ?? 0) + 1, parent: p.parent, sha256, sources,

@@ -147,7 +147,7 @@ export function ModeSerie({ series, selection, onSelection }: {
       editions={serie.lignes.map(({ version }) => version)} />
     <GraphiqueSource>{(largeurSvg) => <GraphiqueSvg type="courbe" titre={serie.titre} colonnes={[serie.unite]}
       lignes={serie.lignes.map((l) => ({ libelle: l.periode, valeurs: [l.observation.valeur] }))}
-      decimales={null} formaterValeur={formaterValeurSource} largeurSvg={largeurSvg} libellesDonnees />}
+      decimales={null} formaterValeur={formaterValeurSource} largeurSvg={largeurSvg} libelleAbsent={m.nonEvaluee} libellesDonnees />}
     </GraphiqueSource>
     {serie.axeIrregulier && <p className="gd-discret" data-gd-source-axe-irregulier>{m.axeIrregulier}</p>}
     <div className="gd-defilement">
@@ -156,7 +156,7 @@ export function ModeSerie({ series, selection, onSelection }: {
         <thead><tr><th scope="col">{m.periode}</th><th scope="col" translate="no">{serie.unite}</th></tr></thead>
         <tbody>{serie.lignes.map((l) => <tr key={l.version.id} data-gd-source-serie-version={l.version.id}>
           <th scope="row" translate="no">{l.periode}<br /><small>{l.version.libelle}</small></th>
-          <td>{l.observation.valeur === null ? m.nonDisponible : <span translate="no">{formaterValeurSource(l.observation.valeur)}</span>}</td>
+          <td>{l.observation.valeur === null ? m.nonEvaluee : <span translate="no">{formaterValeurSource(l.observation.valeur)}</span>}</td>
         </tr>)}</tbody>
       </table>
     </div>

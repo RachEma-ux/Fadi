@@ -5,6 +5,7 @@
  * l'enregistrement explicite l'écrit.
  */
 import { estPalette, METHODES_CLASSIFICATION, seuilsValides, type IdPalette, type MethodeClassification } from "./classification.js";
+import { lireDessin, type DessinCouche } from "./dessin-couche.js";
 import { lireReglageClasses, type ReglageClasses } from "./reglage-classes.js";
 
 export const FORMAT_COMPOSITION = "geodata-composition/1";
@@ -16,7 +17,13 @@ export interface Camera {
   readonly zoom: number;
   /** Orientation en degrés (0 = nord en haut). */
   readonly cap: number;
+  /** Inclinaison en degrés, au plus 60 (GEO-128). Absente = vue de dessus. */
+  readonly inclinaison?: number;
+  /** Carte sur le globe (GEO-128). Absente = plan Web Mercator. */
+  readonly projection?: "globe";
 }
+
+export const INCLINAISON_MAX = 60;
 
 export type StyleCouche =
   | { readonly mode: "simple"; readonly couleur: string }
@@ -57,6 +64,8 @@ export interface CoucheComposee {
   readonly regrouper?: true;
   /** Classes et couleurs de l'indicateur affiché (D-GD-62). Absent = réglage d'origine. */
   readonly classement?: ReglageClasses;
+  /** Trait et hachures choisis (GEO-048). Absent = dessin d'origine. */
+  readonly dessin?: DessinCouche;
 }
 
 export interface Composition {
@@ -131,7 +140,15 @@ export function validerComposition(x: unknown): ValidationComposition {
   let camera: Camera | null = null;
   if (!objet(c) || !fini(c["lon"]) || !fini(c["lat"]) || !fini(c["zoom"]) || !fini(c["cap"]) || c["lon"] < -180 || c["lon"] > 180 || c["lat"] < -85.06 || c["lat"] > 85.06 || c["zoom"] < 0 || c["zoom"] > 22) {
     erreurs.push("camera : { lon −180..180, lat −85..85, zoom 0..22, cap } attendus");
-  } else camera = { lon: c["lon"], lat: c["lat"], zoom: c["zoom"], cap: ((c["cap"] % 360) + 360) % 360 };
+  } else if ((c["inclinaison"] !== undefined && (!fini(c["inclinaison"]) || c["inclinaison"] < 0 || c["inclinaison"] > INCLINAISON_MAX)) || (c["projection"] !== undefined && c["projection"] !== "globe" && c["projection"] !== "plan")) {
+    erreurs.push(`camera : inclinaison de 0 à ${INCLINAISON_MAX} degrés, projection « plan » ou « globe »`);
+  } else {
+    // Vue de dessus et plan ne sont pas écrits : une composition antérieure reste identique.
+    camera = {
+      lon: c["lon"], lat: c["lat"], zoom: c["zoom"], cap: ((c["cap"] % 360) + 360) % 360,
+      ...(c["inclinaison"] ? { inclinaison: c["inclinaison"] as number } : {}), ...(c["projection"] === "globe" ? { projection: "globe" as const } : {}),
+    };
+  }
   if (typeof x["fond"] !== "string" || !ID_FOND.test(x["fond"])) erreurs.push("fond : identifiant de fond attendu");
   const couches: CoucheComposee[] = [];
   if (!Array.isArray(x["couches"]) || x["couches"].length > MAX_COUCHES) erreurs.push(`couches : liste de ${MAX_COUCHES} couches au plus`);
@@ -153,9 +170,11 @@ export function validerComposition(x: unknown): ValidationComposition {
       if (k["regrouper"] !== undefined && typeof k["regrouper"] !== "boolean") erreurs.push(`${chemin}.regrouper : booléen attendu`);
       const classement = k["classement"] === undefined ? undefined : lireReglageClasses(k["classement"]);
       if (classement === null) erreurs.push(`${chemin}.classement : méthode, 2 à 10 classes et palette prédéfinie attendues ; seuils croissants d'un indicateur si la méthode est « manuel »`);
+      const dessin = lireDessin(k["dessin"]);
+      if (dessin === null) erreurs.push(`${chemin}.dessin : trait #rrggbb, épaisseur de 0 à 8 et hachures obliques, croisees ou points attendus`);
       if (style && typeof coucheId === "string" && typeof versionId === "string" && typeof visible === "boolean" && fini(opacite)) {
         // « Libellés masqués » et « points non regroupés », ni un réglage d'origine des classes ne sont pas écrits : une composition antérieure reste identique.
-        couches.push({ coucheId, versionId, visible, opacite, style, filtre, ...(k["etiquettes"] === true ? { etiquettes: true as const } : {}), ...(k["regrouper"] === true ? { regrouper: true as const } : {}), ...(classement ? { classement } : {}) });
+        couches.push({ coucheId, versionId, visible, opacite, style, filtre, ...(k["etiquettes"] === true ? { etiquettes: true as const } : {}), ...(k["regrouper"] === true ? { regrouper: true as const } : {}), ...(classement ? { classement } : {}), ...(dessin ? { dessin } : {}) });
       }
     });
   }

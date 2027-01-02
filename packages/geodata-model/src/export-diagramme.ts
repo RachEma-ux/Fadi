@@ -816,7 +816,9 @@ export function dxfDiagramme(p: PlanDiagramme): string {
   for (const nom of CALQUES_FIXES) calques.set(nom, 7);
   if (p.feuille) calques.set("FEUILLE", 7);
   g(999, `Fadi GeoData ${FORMAT_SVG_DIAGRAMME.replace("svg", "dxf")} - ${p.feuille ? MENTION_FOND[p.feuille.langue] : `${MENTION_FOND.fr} - ${MENTION_FOND.en}`} - unites : metres, echelle locale approximative`);
-  g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009"); g(0, "ENDSEC");
+  g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009");
+  // Unité déclarée (mètre), comme les autres DXF de Fadi : sans elle, l'import la demande ou prend la sienne.
+  g(9, "$INSUNITS"); g(70, 6); g(0, "ENDSEC");
   g(0, "SECTION"); g(2, "TABLES"); g(0, "TABLE"); g(2, "LAYER"); g(70, calques.size);
   for (const [nom, c] of calques) { g(0, "LAYER"); g(2, nom); g(70, 0); g(62, c); g(6, "CONTINUOUS"); }
   g(0, "ENDTAB"); g(0, "ENDSEC");

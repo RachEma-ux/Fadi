@@ -53,3 +53,15 @@
     gap: 0;
   }
 }
+
+.analyse-sites .as-champ-degrade {
+  height: 14px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+}
+
+.analyse-sites .as-champ-bornes {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0;
+}

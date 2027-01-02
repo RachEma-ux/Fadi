@@ -39,8 +39,8 @@ async function exiger(req: Request, res: Response, ...une: Capacite[]): Promise<
   const c = await capacites(req.user!.id);
   if (une.some((x) => c.has(x))) return true;
   erreur(res, 403, "forbidden", une.includes("autoriser-acquisition") && !une.includes("preparer-acquisition")
-    ? "Réservé au rôle GeoData « responsable de publication »."
-    : une.includes("preparer-acquisition") && !une.includes("autoriser-acquisition") ? "Réservé au rôle GeoData « gestionnaire de données »." : "Réservé aux rôles GeoData de gestion des données ou de publication.");
+    ? "Réservé au rôle GeoData « Responsable de publication »."
+    : une.includes("preparer-acquisition") && !une.includes("autoriser-acquisition") ? "Réservé au rôle GeoData « Gestionnaire de données »." : "Réservé aux rôles GeoData de gestion des données ou de publication.");
   return false;
 }
 

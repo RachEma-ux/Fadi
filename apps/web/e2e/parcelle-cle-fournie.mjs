@@ -14,6 +14,7 @@ import { chromium } from "playwright";
 import { attendreDansLaPage } from "./lib-attente.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { partagerEnBase } from "./lib-partage-sql.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
@@ -21,11 +22,12 @@ if (OUT) mkdirSync(OUT, { recursive: true });
 const MOT_DE_PASSE = randomBytes(18).toString("base64url");
 const JETON = "jeton-de-recette-t11-0001";
 const FICHES = "/admin/fournisseurs-carte";
+const ATTRIBUTION = '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>';
 const TUILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaGj4DwAEhAKAgZ3rWQAAAABJRU5ErkJggg==", "base64");
 
 const sql = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await sql.connect();
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 const marque = Date.now();
 
 const compte = async (nom, options = {}) => {
@@ -121,7 +123,7 @@ try {
       return route.fulfill({ json: { features: [{ id: "address.1", place_name: "Adresse de recette", context: [{ id: "place.1", text: "Commune de recette" }] }] } }).catch(() => {}).finally(() => livree());
     }
     if (u.pathname === "/maps/satellite/style.json") {
-      return route.fulfill({ json: { layers: [{ type: "raster", source: "s" }], sources: { s: { type: "raster", tileSize: 256, tiles: ["https://api.maptiler.com/tiles/recette/{z}/{x}/{y}.jpg"] } } } });
+      return route.fulfill({ json: { layers: [{ type: "raster", source: "s" }], sources: { s: { type: "raster", tileSize: 256, attribution: ATTRIBUTION, tiles: ["https://api.maptiler.com/tiles/recette/{z}/{x}/{y}.jpg"] } } } });
     }
     if (/^\/tiles\/recette\//.test(u.pathname)) return route.fulfill({ contentType: "image/png", body: TUILE, headers: { "access-control-allow-origin": "*" } });
     return route.fulfill({ status: 404, json: {} });
@@ -201,13 +203,41 @@ try {
   assert.equal(await resumeDe("fold-my-parcels").textContent(), "Aucune parcelle enregistrée");
   assert.ok(await outil.locator("#export-open").isEnabled(), "Exporter suit la parcelle affichée.");
   await photo("0-exemple");
+  // Logo, avis et attribution MapTiler se lisent en entier : aucun ne couvre l'autre, ni ne sort de la carte.
+  await outil.locator("#map-notice").filter({ hasText: /^Images MapTiler · position indicative$/ }).waitFor();
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const recouvrements = await outil.locator("#map-frame").evaluate(cadre => {
+      const c = cadre.getBoundingClientRect();
+      const blocs = ["#maptiler-logo", "#map-notice", ".leaflet-control-attribution", ".leaflet-control-scale", "#map-badge", ".map-tools"]
+        .map(nom => ({ nom, r: cadre.querySelector(nom).getBoundingClientRect() }));
+      return blocs.flatMap(({ nom, r }, i) => [
+        ...(r.width > 0 && r.left >= c.left && r.right <= c.right + 0.5 && r.top >= c.top && r.bottom <= c.bottom + 0.5 ? [] : [`${nom} hors de la carte`]),
+        ...blocs.slice(i + 1).filter(({ r: a }) => r.left < a.right - 0.5 && a.left < r.right - 0.5 && r.top < a.bottom - 0.5 && a.top < r.bottom - 0.5).map(a => `${nom} et ${a.nom}`),
+      ]);
+    });
+    assert.deepEqual(recouvrements, [], `Mentions MapTiler à ${width} px.`);
+    if (OUT) await outil.locator("#map-frame").screenshot({ path: `${OUT}/0-mentions-${width}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await outil.locator('#points-body [data-field="x"]').first().evaluate(e => { e.value = "300000.10"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
   await vider(page);
   assert.deepEqual(ecritures, [], "Exemple ouvert puis modifié : aucune écriture.");
   assert.deepEqual(await enregistre(projet.json.id), RIEN);
   await localisation;
+  // X-268 : l'exemple modifié n'est pas dans le projet ; le fermer le dit d'abord, et « Annuler » le garde.
+  const avertissements = [];
+  let accepter = false;
+  const surDialogue = async d => { avertissements.push(d.message()); await (accepter ? d.accept() : d.dismiss()); };
+  page.on("dialog", surDialogue);
+  await outil.locator("#exemple-fermer").click();
+  assert.deepEqual(avertissements.splice(0), ["L’exemple modifié n’est pas enregistré dans le projet. Continuer et perdre vos modifications ?"]);
+  assert.ok(await outil.locator("#exemple-bandeau").isVisible(), "« Annuler » garde l'exemple modifié.");
+  assert.equal(await outil.locator('#points-body [data-field="x"]').first().inputValue(), "300000.10");
+  accepter = true;
   await outil.locator("#exemple-fermer").click();
   await vide("Exemple fermé");
+  assert.equal(avertissements.splice(0).length, 1);
   // La localisation demandée pour l'exemple arrive après sa fermeture : elle n'entre pas dans le projet.
   retenirGeocodage = false;
   await Promise.all(geocodages.splice(0).map(livrer => livrer()));
@@ -219,6 +249,8 @@ try {
   await resumeDe("site-info-panel").filter({ hasText: /^Commune de recette$/ }).waitFor({ state: "attached" });
   await outil.locator("#exemple-fermer").click();
   await vide("Exemple localisé puis fermé");
+  assert.deepEqual(avertissements, [], "Un exemple seulement localisé n'est pas modifié : aucun avertissement.");
+  page.off("dialog", surDialogue);
 
   // Une parcelle déjà enregistrée ne change pas à l'ouverture, qu'elle vienne de l'exemple ou d'un fichier.
   const bornes = [["B.266", 300000, 400000], ["B.267", 300007.29, 400031.5], ["B.268", 300049.02, 400002.37], ["B.265", 300031.86, 399977.79]].map(([id, x, y]) => ({ id, x, y }));
@@ -233,12 +265,40 @@ try {
     const o = await ouvrir(existant.json.id);
     await o.outil.locator("#map-source").filter({ hasText: source }).waitFor();
     assert.ok(!(await o.outil.locator("#exemple-bandeau").isVisible()) && !(await o.outil.locator("#map-empty").isVisible()));
+    // Une parcelle importée ne reçoit aucune voie ni distance réglementaire de sa seule forme.
+    if (data.source === "google-earth") for (const id of ["fold-frontage", "fold-regulatory"]) {
+      await o.outil.locator(`#${id} > summary .fold-resume`).filter({ hasText: /^Non évalué$/ }).waitFor({ state: "attached" });
+    }
     // La commune trouvée à l'ouverture est affichée, sans entrer dans la parcelle.
     await o.outil.locator("#site-info-panel > summary .fold-resume").filter({ hasText: /^Commune de recette$/ }).waitFor({ state: "attached" });
     await vider(o.page);
     await o.page.close();
     assert.deepEqual(ecritures, [], `${code} : ouvrir n'écrit rien.`);
     assert.equal((await usager.appel("GET", parcelle)).texte, avant, `${code} : parcelle inchangée.`);
+    if (data.source !== "s01") continue;
+    // Voie que l'outil avait ajoutée seul : gardée, « à confirmer » jusqu'au geste de la personne, lisible à 390 px.
+    const v = await ouvrir(existant.json.id);
+    await v.page.setViewportSize({ width: 390, height: 900 });
+    const resumeVoies = v.outil.locator("#fold-frontage > summary .fold-resume");
+    await resumeVoies.filter({ hasText: /^1 voie riveraine · à confirmer$/ }).waitFor({ state: "attached" });
+    await v.page.evaluate(() => document.querySelector(".parcelle-tool iframe").contentWindow.ParcelPanels.reveal("fold-frontage"));
+    const avis = v.outil.locator(".frontage-a-confirmer");
+    await avis.scrollIntoViewIfNeeded();
+    if (OUT) for (const width of [390, 768, 1440]) {
+      await v.page.setViewportSize({ width, height: 900 });
+      await avis.scrollIntoViewIfNeeded();
+      await v.page.screenshot({ path: `${OUT}/0-voie-a-confirmer-${width}.png` });
+    }
+    await avis.getByRole("button", { name: /^Confirmer / }).click();
+    await avis.waitFor({ state: "detached" });
+    await resumeVoies.filter({ hasText: /^1 voie riveraine$/ }).waitFor({ state: "attached" });
+    await vider(v.page);
+    assert.ok(ecritures.length > 0, "La confirmation s'enregistre.");
+    ecritures.length = 0;
+    await v.page.close();
+    const relue = await ouvrir(existant.json.id);
+    await relue.outil.locator("#fold-frontage > summary .fold-resume").filter({ hasText: /^1 voie riveraine$/ }).waitFor({ state: "attached" });
+    await relue.page.close();
   }
 
   // Le geste « Enregistrer dans le projet » fait entrer l'exemple dans le projet, et dans le modèle.
@@ -400,6 +460,8 @@ try {
     }, CLE_SESSION, { timeout: 15_000 }).then(() => true, () => false);
     controler(`${nom} : écran du compte précédent démonté et clé vidée`, faite);
   };
+  const envois = [];
+  const attendreEnvois = async n => { for (const fin = Date.now() + 10_000; envois.length < n && Date.now() < fin;) await ongletA.waitForTimeout(50); assert.ok(envois.length >= n, "Aucun enregistrement de la parcelle."); };
   const cleRestante = () => ongletA.evaluate(k => sessionStorage.getItem(k), CLE_SESSION);
 
   // Témoin : sous le compte A, la collecte part bien avec sa clé et s'enregistre.
@@ -446,6 +508,48 @@ try {
   await attendreBascule("Parcelle, sans signal");
   controler(`Parcelle, sans signal, aucune requête (${requetes})`, requetes.length === 0);
   controler("Parcelle, sans signal, la clé est vidée", (await cleRestante()) === null);
+
+  // 5 d. Une saisie de A enregistrée par l'outil dit son compte ; la même, une fois la session passée à B, est refusée avant
+  //      d'être écrite, et l'écran de A se ferme. Un autre refus s'affiche avec la phrase du serveur, pas avec son code.
+  deux.on("response", r => { const q = r.request(); if (q.method() === "PUT" && /\/parcels\/[^/]+$/.test(new URL(q.url()).pathname)) envois.push({ statut: r.status(), compte: q.headers()["x-fadi-compte"] ?? null }); });
+  const nomEnregistre = async () => (await usager.appel("GET", `/projects/${projet.json.id}/parcels`)).json.files.map(f => f.parcelNumber).join(" | ");
+  const nommer = nom => outilA.locator("#design-number").evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, nom);
+  await ouvrirAvecCleA();
+  // L'application transmet la saisie au modèle dans son propre envoi : il est fini avant la bascule.
+  const transmise = ongletA.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/transmit"));
+  await nommer("Saisie de A");
+  await attendreEnvois(1);
+  await transmise;
+  controler(`l'enregistrement de A passe et dit son compte (${JSON.stringify(envois)})`, envois[0].statut === 200 && /^[0-9a-f]{64}$/.test(envois[0].compte ?? ""));
+  controler("la saisie de A est enregistrée", (await nomEnregistre()).includes("Saisie de A"));
+  const refuser = route => route.request().method() === "PUT" ? route.fulfill({ status: 409, json: { error: "page_ancienne", message: "Cette page est ancienne. Rechargez la page pour enregistrer." } }) : route.fallback();
+  await deux.route("**/parcels/*", refuser);
+  await nommer("Saisie refusée");
+  const phrase = await outilA.locator("#file-status").filter({ hasText: "Cette page est ancienne" }).waitFor({ state: "attached", timeout: 5_000 }).then(() => true, () => false);
+  controler(`un refus s'affiche avec sa phrase (${await outilA.locator("#file-status").textContent()})`, phrase);
+  await deux.unroute("**/parcels/*", refuser);
+  for (const [cas, status, body] of [["page du serveur frontal", 502, "<html>502</html>"], ["corps vide", 413, ""]]) {
+    const illisible = route => route.request().method() === "PUT" ? route.fulfill({ status, body }) : route.fallback();
+    await deux.route("**/parcels/*", illisible);
+    await nommer(`Illisible ${status}`);
+    const dite = await outilA.locator("#file-status").filter({ hasText: "Vérifiez votre connexion puis réessayez" }).waitFor({ state: "attached", timeout: 5_000 }).then(() => true, () => false);
+    controler(`${cas} : une phrase, pas une erreur de lecture (${await outilA.locator("#file-status").textContent()})`, dite);
+    await deux.unroute("**/parcels/*", illisible);
+  }
+  const reprise = ongletA.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/transmit"));
+  envois.length = 0;
+  await nommer("Suite de A");
+  await attendreEnvois(1);
+  await reprise;
+  await marquer();
+  await connecter(autreCompte);
+  await nommer("Saisie de A sous B");
+  await attendreEnvois(2);
+  controler(`la saisie de A est refusée sous la session de B (${JSON.stringify(envois)})`, envois[1].statut === 409);
+  controler("rien de A n'est écrit par B", !(await nomEnregistre()).includes("sous B"));
+  await attendreBascule("Parcelle, saisie en route");
+  await attendreEtape1();
+  controler("l'outil rouvert pour B montre ce qui est enregistré", (await outilA.locator("#design-number").inputValue()) === "Suite de A");
   await deux.close();
   assert.deepEqual(echecs, [], "Deux onglets : la clé du compte A ne sert jamais sous la session du compte B.");
   console.log("T11 deux onglets : clé, cache et utilisateur vidés ; collecte refusée tant que l'identité ne correspond pas.");

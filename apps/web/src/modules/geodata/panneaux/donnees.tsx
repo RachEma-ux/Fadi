@@ -44,7 +44,7 @@ export function GestionDonnees(p: { rangement: RangementRecu | null; erreur: str
   return (
     <div className="gd-gestion" data-gd-gestion>
       <p className="gd-discret">Les catégories rangent le catalogue de tous les comptes. Une couche sans rangement explicite suit le thème déclaré par sa source ; à défaut, elle est dans « Autres ».</p>
-      {!modifiable && <p className="gd-alerte" role="status" data-gd-lecture-seule>Lecture seule : le rôle GeoData « gestionnaire de données » est requis pour modifier les catégories.</p>}
+      {!modifiable && <p className="gd-alerte" role="status" data-gd-lecture-seule>Lecture seule : le rôle GeoData « Gestionnaire de données » est requis pour modifier les catégories.</p>}
       {avis && <p role={avis.type === "erreur" ? "alert" : "status"} className={avis.type === "erreur" ? "gd-alerte" : "gd-succes"}>{avis.texte}</p>}
       {modifiable && (
         <form className="gd-formulaire gd-nouvelle-categorie" onSubmit={(e) => { e.preventDefault(); if (nouvelle.trim()) void agir(async () => { await api.creerCategorie(nouvelle); setNouvelle(""); }, "Catégorie créée."); }}>

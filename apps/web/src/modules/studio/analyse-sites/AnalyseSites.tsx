@@ -7,6 +7,8 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
   type CarteRecit,
+  type RoleReferenceStudio05,
+  type SectionDossierStudio05,
   type EntreeRecit,
   type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
@@ -36,7 +38,7 @@ import {
   cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesACopier, COPIE_CADRAGE, declarerCadrage, lireCopieCadrages, memeCadrage, rendreCadrages, type FormulaireCadrage,
 } from "../../../lib/cadrage-studio05";
 import { CopieSurAppareil } from "../../../lib/saisie-sur-appareil";
-import { cadrageGarde, poidsBrouillonHistorique, travailGarde, type ContexteEtude } from "./travail-garde";
+import { cadrageGarde, poidsBrouillonHistorique, travailGarde, sansReprise, type ContexteEtude } from "./travail-garde";
 import { adresseAnalyse, onglets, PARAMETRE_ETUDE, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
@@ -45,8 +47,15 @@ import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContextesGeoData } from "./ContextesGeoData";
 import { SoleilSite } from "./SoleilSite";
+import { SAISIE_OMBRES_VIDE, lireOmbres, saisieDepuisOmbres, type SaisieOmbres } from "./ombres";
+import { MOTIFS_VUE } from "./messages-ombres";
+import { motifVueFamille, type VueEtude } from "./vues-resultat";
 import { MobiliteServices } from "./MobiliteServices";
-import { ContexteRepris } from "./ContexteRepris";
+import { ContexteConserve, ContexteRepris } from "./ContexteRepris";
+import { useContexteRevision } from "./EstimationEtude";
+import { relireImpression, type RelectureImpression } from "./relecture-impression";
+import { MESSAGES_RECIT } from "./messages-recit";
+import { MESSAGES_TERRAIN } from "./messages-terrain";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
 import { ChampEnvironnement } from "./ChampEnvironnement";
@@ -57,6 +66,12 @@ import { limiteAEnregistrer, type SaisieLimite } from "./limite-emprise";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
+import { AideEtude, BarreOutilsEtude, CahierUi, EtatEtude, RaccourcisGuides, type AvancementEtude, type OutilEtude } from "./aide-etude";
+import { IllustrationsEtude, SceneFamille } from "./illustrations-etude";
+import type { PlancheUi, VoletPresenter } from "./planches-ui";
+import { CartesRoles, comptesParRole, EchangesEtude } from "./roles-donnees";
+import { SectionsDossier, SectionsRetirees } from "./sections-dossier";
+import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
 import { vueApresChoix, zoneRetenue } from "./diagramme-etude-client";
 
@@ -72,6 +87,7 @@ import {
   type ReferenceSiteEtude,
   type ReferencesEtude,
 } from "./references-etude";
+import "./polices.css";
 import "./analyse-sites.css";
 
 const initial = {
@@ -210,6 +226,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const famille = familleChoisie ?? 8;
   const [mode, setMode] = useState<string>(repris?.mode ?? "Environnemental"),
     [vue, setVue] = useState<string>(repris?.vue ?? "Perspective");
+  const motifVue = motifVueFamille(famille, vue as VueEtude);
   const [liaisons, setLiaisons] = useState<ReferencesEtude>(repris?.liaisons ?? { references: [], sources: [] });
   const [reprise, setReprise] = useState<BrouillonEtude | null>(repris?.reprise ?? null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>(repris?.globe);
@@ -218,8 +235,18 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const naviguer = useNavigate();
   const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude | undefined>(repris?.referenceSite);
   const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>(repris?.jeuxRetenus ?? []);
+  const [saisieOmbres, setSaisieOmbres] = useState<SaisieOmbres>(repris?.saisieOmbres ?? SAISIE_OMBRES_VIDE);
+  const lectureOmbres = useMemo(() => lireOmbres(saisieOmbres), [saisieOmbres]);
+  const ombresACompleter = lectureOmbres.etat === "refusee" ? saisieOmbres : null;
   const [contexte, setContexte] = useState<ContexteEtude>(repris?.contexte ?? { selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>(repris?.recit ?? []);
+  // E44 : fenêtres communes, rôle de la prochaine référence, schéma plié ou non, sections retirées du dossier.
+  const [fenetre, setFenetre] = useState<OutilEtude | "raccourcis" | "echanges" | null>(null);
+  const [roleChoisi, setRoleChoisi] = useState<RoleReferenceStudio05 | null>(null);
+  const [schemaOuvert, setSchemaOuvert] = useState(true);
+  const [sectionsRetirees, setSectionsRetirees] = useState<SectionDossierStudio05[]>(repris?.sectionsRetirees ?? []);
+  const [volet, setVolet] = useState<{ nom: VoletPresenter; cle: number }>({ nom: "modes", cle: 0 });
+  const [cible, setCible] = useState<"import" | "etudes" | null>(null);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
   const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude | undefined>(repris?.diagramme);
   // GDE-L12b-r2 : vue de l'auteur avant que le diagramme ne la porte sur Plan 2D, rendue au retrait.
@@ -245,6 +272,11 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
+  const contexteRevision = useContexteRevision(versionLiee, (contexte.selection !== null || contexte.indisponible)
+    && (onglet === "livrer" || (onglet === "analyser" && famille === 1)));
+  // Un contexte en cours de changement n'est plus celui de la révision lue.
+  const revisionLue = contexte.modifie ? null : contexteRevision;
+  const estimation = revisionLue?.estimation ?? null;
   const apercuVariantes = useApercuVariantes(versionLiee,
     lectureComparaison.etat === "scellee" && lectureComparaison.sceau.intention.variantes.length > 0);
   const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(repris?.saisieCriteres ?? null);
@@ -296,7 +328,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   }, [limiteEnvoyee, saisieLimite]);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
-  const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
+  const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> & { relecture: RelectureImpression } | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
   const presenterRecit = useCallback((carte: CarteRecit | null) => {
     if (carte) {
@@ -331,12 +363,16 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     globe,
     referenceSite,
     ...(diagramme ? { diagramme } : {}),
+    ...(sectionsRetirees.length ? { sectionsRetirees } : {}),
+    ...(lectureOmbres.etat === "lue" ? { ombres: lectureOmbres.ombres } : {}),
   }, jeuxRetenus);
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
   const contexteImpression = impression?.configuration.schema === "studio05-brouillon/2"
     ? impression.configuration.contexteSite : undefined;
-  const contexteDossier = impression ? contexteImpression : contexte.lu;
+  const contexteDossier = impression ? contexteImpression : contexte.lu ?? revisionLue?.contexte ?? null;
+  // Le choix à l'écran vaut pour l'aperçu et l'impression : la révision enregistrée garde ses sections.
+  const retirees = new Set(sectionsRetirees);
   const declarationsLiees = new Map(dossier.references
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
@@ -348,15 +384,15 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
 
   useLayoutEffect(() => {
-    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || limiteModifiee !== null || paletteAAppliquer(palette, couleurs);
+    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || limiteModifiee !== null || ombresACompleter !== null || paletteAAppliquer(palette, couleurs);
     const cadrageModifie = !memeCadrage(form, formEnregistre);
     const aGarder = cadrageModifie || autreContenu || (versionLiee ? enregistrement.modifiee : !memeCadrage(cadre, initial));
     const travail = aGarder ? {
       cadre, formulaire: form, formulaireEnregistre: formEnregistre, revision, famille: familleChoisie,
       // Le Récit montre un temps le mode et la vue de ses cartes : ceux de l'étude sont gardés.
       mode: vueAvantRecit.current?.mode ?? mode, vue: vueAvantRecit.current?.vue ?? vue, vueAvantDiagramme: vueAvantDiagramme.current,
-      liaisons, reprise, globe, referenceSite, jeuxRetenus, contexte, recit, diagramme, couleurs, palette: paletteRetenue,
-      versionLiee, saisieCriteres, saisieLimite, importe: texteImporte.current, persistance: persistance.current, copie,
+      liaisons, reprise, globe, referenceSite, jeuxRetenus, contexte, recit, diagramme, sectionsRetirees, couleurs, palette: paletteRetenue,
+      versionLiee, saisieCriteres, saisieLimite, saisieOmbres, importe: texteImporte.current, persistance: persistance.current, copie,
     } : null;
     garde.taper(travail);
     if (!copie) return;
@@ -408,10 +444,15 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     definirExportEnCours(true);
     setErreurExport("");
     try {
+      // STU-674 : les références du récit se relisent à l'instant de l'impression ; sans cette relecture, rien ne s'imprime.
+      const relecture = action === "imprimer"
+        ? await relireImpression(versionLiee, controleur.signal).catch(() => null) : undefined;
+      if (controleur.signal.aborted) return;
+      if (relecture === null) { setErreurExport(MESSAGES_RECIT.dossierNonRelu); return; }
       const revision = await lireRevisionExportable(versionLiee, controleur.signal);
       if (controleur.signal.aborted) return;
-      if (action === "imprimer") {
-        setImpression(revision);
+      if (relecture) {
+        setImpression({ ...revision, relecture });
       } else {
         exporter("studio-05-revision-" + revision.revision + ".json", revision);
       }
@@ -443,11 +484,18 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   }
 
   function modifierContexte(selection: SelectionContexteStudio05 | null) {
-    setContexte({ selection, lu: null, modifie: true, indisponible: false });
+    // « Reprendre l'estimation » ne vaut que pour ce geste : un autre changement du contexte ne l'emporte pas.
+    setContexte({ selection: sansReprise(selection), lu: null, modifie: true, indisponible: false });
+  }
+
+  function reprendreEstimation() {
+    setContexte(actuel => actuel.selection
+      ? { selection: { ...actuel.selection, reprendreEstimation: true }, lu: null, modifie: true, indisponible: false } : actuel);
   }
 
   function confirmerContexte(selection: SelectionContexteStudio05 | null) {
-    setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, modifie: false } : actuel);
+    // La reprise de l'estimation est faite : elle ne s'annonce plus, et le prochain enregistrement ne la redemande pas.
+    setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, selection: sansReprise(selection), modifie: false } : actuel);
   }
 
   function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false, nomsContexte?: Readonly<Record<string, string>>) {
@@ -461,9 +509,9 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
       ...(contexteLu && nomsContexte ? { noms: nomsContexte } : {}),
     });
-    // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
+    // Le diagramme et les sections retirées vivent dans leur propre état : rendus, ils ne reviennent pas par la reprise.
     const {
-      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, limiteEmprise: _limite, diagramme: diagrammeLu, ...travail
+      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, limiteEmprise: _limite, diagramme: diagrammeLu, sectionsRetirees: sectionsLues, ombres: ombresLues, ...travail
     } = configurationTravailEtude(c) as BrouillonEtude & { comparaison?: unknown; schemaBrouillon?: unknown };
     setReprise({ ...travail, references });
     setDiagramme(diagrammeLu);
@@ -475,6 +523,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     setGlobe(c.globe);
     setReferenceSite(c.referenceSite);
     setJeuxRetenus(c.contextesGeoData ?? []);
+    setSaisieOmbres(saisieDepuisOmbres(ombresLues, LANGUE === "en" ? "." : ","));
     setRevision(c.revision);
     setLiaisons({ references, sources: sources ?? [] });
     setMode(c.mode);
@@ -483,8 +532,61 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     // Rattachée au brouillon courant : l'étude liée ensuite (ou le brouillon sans étude) repart de c.couleurs.
     setPaletteRetenue({ etude: undefined, session: nouvelleSessionPalette(c.couleurs, c.revision) });
     setRecit(c.recit);
+    setSectionsRetirees(sectionsLues ?? []);
     setImportation(null);
   }
+
+  const comptes = comptesParRole(liaisons, jeuxRetenus.length);
+  const avancement: AvancementEtude = {
+    nommee: !!cadre.nom, sources: liaisons.sources.length + jeuxRetenus.length, zone: !!contexte.selection?.zones.length,
+    cartes: recit.length, enregistree: versionLiee !== null,
+  };
+  function choisirFamille(i: number) {
+    setFamille(i);
+    if (i === 0 || i === 2) setVue("Plan 2D");
+    if (i === 8) setVue("Perspective");
+  }
+  function ouvrirFamille(i: number) {
+    choisirFamille(i);
+    setFenetre(null);
+    naviguer(adresseAnalyse("analyser"));
+  }
+  function ouvrirPlanche(p: PlancheUi) {
+    if (p.famille !== undefined) choisirFamille(p.famille);
+    if (p.volet) { const nom = p.volet; setVolet(v => ({ nom, cle: v.cle + 1 })); }
+    setFenetre(p.raccourcis ? "raccourcis" : null);
+    naviguer(adresseAnalyse(p.onglet));
+  }
+  function allerCadrer(but: "import" | "etudes") {
+    setFenetre(null);
+    setCible(but);
+    naviguer(adresseAnalyse("cadrer"));
+  }
+  function reinitialiser() {
+    appliquerImport({
+      schema: "studio05-brouillon/1", cadre: initial, revision: 0, references: [], poids: poidsBrouillonHistorique, contraintes: true,
+      mode: "Environnemental", vue: "Perspective", couleurs: couleursInitialesPresentation, recit: [],
+    });
+    setReprise(null);
+    setRoleChoisi(null);
+    setFormEnregistre(initial);
+    texteImporte.current = false;
+    setVersionLiee(null);
+    setClePersistance(cle => cle + 1);
+    setFenetre(null);
+    naviguer(adresseAnalyse("cadrer"));
+  }
+  // Import et études vivent dans Cadrer : le menu y conduit et pose le focus sur la commande.
+  useEffect(() => {
+    if (!cible || onglet !== "cadrer") return;
+    setCible(null);
+    const page = document.querySelector(".analyse-sites .as-page");
+    if (cible === "import") page?.querySelector<HTMLElement>("input[type=file]")?.focus();
+    else {
+      const etudes = page?.querySelector<HTMLDetailsElement>("[data-etudes-section]");
+      if (etudes) { etudes.open = true; etudes.querySelector("summary")?.focus(); etudes.scrollIntoView({ block: "nearest" }); }
+    }
+  }, [cible, onglet]);
 
   const choix = (
     titre: string,
@@ -560,7 +662,20 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
             {enregistrement.modifiee && <> · <span>{M.modificationsNonEnregistrees}</span></>}
           </>}
         </span>
+        <BarreOutilsEtude ouvrir={setFenetre} />
       </div>
+      {fenetre === "aide" && <AideEtude avancement={avancement} fermer={() => setFenetre(null)} />}
+      {fenetre === "cahier" && <CahierUi fermer={() => setFenetre(null)} ouvrir={ouvrirPlanche} />}
+      {fenetre === "illustrations" && <IllustrationsEtude fermer={() => setFenetre(null)} ouvrirFamille={ouvrirFamille} />}
+      {fenetre === "raccourcis" && <RaccourcisGuides avancement={avancement} fermer={() => setFenetre(null)} ouvrirFamille={ouvrirFamille} />}
+      {fenetre === "echanges" && (
+        <EchangesEtude comptes={comptes} sites={contexte.selection !== null || referenceSite !== undefined} enregistree={versionLiee !== null} fermer={() => setFenetre(null)} />
+      )}
+      {fenetre === "etat" && (
+        <EtatEtude revision={versionLiee?.revision ?? null} enregistree={!enregistrement.modifiee && !enregistrement.ancienne} historique={enregistrement.ancienne}
+          fermer={() => setFenetre(null)} exporter={exporterBrouillon} importer={() => allerCadrer("import")}
+          ouvrirEtudes={() => allerCadrer("etudes")} reinitialiser={reinitialiser} />
+      )}
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
           <Globe
@@ -726,7 +841,9 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
         )}
         {onglet === "donnees" && (
           <>
-            <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
+            <h1>{M.titreDonnees}</h1>
+            <CartesRoles comptes={comptes} choisi={roleChoisi} choisir={setRoleChoisi} voirEchanges={() => setFenetre("echanges")} />
+            <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} role={roleChoisi} />
             <ContextesGeoData retenus={jeuxRetenus} modifierRetenus={setJeuxRetenus} />
           </>
         )}
@@ -734,16 +851,14 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
           <div className="as-analysis">
             <SelecteurFamille
               famille={famille}
-              choisir={(i) => {
-                setFamille(i);
-                if (i === 0 || i === 2) setVue("Plan 2D");
-                if (i === 8) setVue("Perspective");
-              }}
+              choisir={choisirFamille}
             />
             <section>
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
+              <SceneFamille key={"schema-" + famille} rang={famille} ouverte={schemaOuvert} basculer={setSchemaOuvert} />
+              {motifVue && <p role="status" className="as-scene-motif">{MOTIFS_VUE[motifVue]}</p>}
               {famille === 0 && (
                 <SituationEtude selection={contexte.selection} contexteIndisponible={contexte.indisponible} vue={vue} />
               )}
@@ -753,6 +868,8 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                   selectionContexte={contexte.selection}
                   contexteIndisponible={contexte.indisponible}
                   modifierContexte={modifierContexte}
+                  estimation={estimation}
+                  reprendreEstimation={versionLiee?.historique ? undefined : reprendreEstimation}
                 />
               )}
               {famille === 5 && (
@@ -786,11 +903,12 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                 <MobiliteServices key={famille} selectionContexte={contexte.selection} offreSeule={famille === 7} />
               )}
               {(famille === 8 || famille === 9) && (
-                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
+                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} vue={vue as VueEtude} ombres={saisieOmbres} modifierOmbres={setSaisieOmbres} />
               )}
               {famille > 12 && <RenvoiFamille famille={famille} />}
             </section>
-            <aside>
+            <aside className="as-parametres">
+              <button type="button" aria-haspopup="dialog" onClick={() => setFenetre("raccourcis")} data-raccourcis-guides=""><IconeAnalyse nom="bolt" />Raccourcis guidés</button>
               <SectionPliee titre="Paramètres" entier data-analyser-section="parametres" resume={referencesRetenues(liaisons.sources.length)}>
                 <p>{referencesRetenues(liaisons.sources.length)}</p>
                 <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
@@ -819,6 +937,8 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
         )}
         {onglet === "presenter" && (
           <PresenterEtude
+            key={"presenter-" + volet.cle}
+            voletInitial={volet.nom}
             mode={mode}
             vue={vue}
             colorgram={(
@@ -872,6 +992,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                 </>
               )}
             </div>
+            <SectionsDossier retirees={sectionsRetirees} modifier={setSectionsRetirees} />
             {erreurExport && <p role="alert">{erreurExport}</p>}
             {impression === null && <p>{M.brouillonNonExporte}</p>}
             <article className="as-paper" data-impression-revision={impression ? "" : undefined}>
@@ -881,12 +1002,17 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
               <p>
                 <span translate="no">{dossier.cadre.territoire}</span> / {dossier.cadre.phase}
               </p>
-              {dossier.referenceSite && (
+              {!retirees.has("contexte") && dossier.referenceSite && (
                 siteCouvert(dossier.referenceSite, sourcesDossier)
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms} />}
+              {!retirees.has("contexte") && contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms}
+                estimation={impression ? impression.relecture.estimation ?? null : estimation}
+                reprendre={versionLiee?.historique ? undefined : reprendreEstimation} />}
+              {!retirees.has("contexte") && !contexteDossier && !impression && estimation && <ContexteConserve estimation={estimation} />}
+              {!retirees.has("contexte") && !impression && contexte.selection?.reprendreEstimation && <p role="status">{MESSAGES_TERRAIN.estimationReprise}</p>}
+              {!retirees.has("sources") && <>
               <h3>{M.sourcesRetenues}</h3>
               {sourcesDossier.length === 0 && <p>{M.aucuneSourceRetenue}</p>}
               {sourcesDossier.length > 0 && <ul aria-label={M.sourcesRetenues}>
@@ -903,7 +1029,9 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
               {/* Visa du 22.12.2026 : aucun identifiant technique à l'écran hors de cette section pliée. */}
               <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources="" impression={impression !== null}
                 lignes={sourcesDossier.map(source => ({ cle: source.id, texte: `${source.id} / ${source.revision}` }))} />
-              <RecitDossier recit={dossier.recit} />
+              </>}
+              {!retirees.has("recit") && <RecitDossier recit={dossier.recit} relecture={impression?.relecture ?? null} />}
+              <SectionsRetirees retirees={[...retirees]} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>
             </article>
@@ -927,6 +1055,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
           signalerRefus={setRefusSignales}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
           limite={limiteModifiee}
+          ombresACompleter={ombresACompleter}
           confirmerLimite={enregistree => setSaisieLimite(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
           repris={clePersistance === 0 ? repris?.persistance ?? null : null}

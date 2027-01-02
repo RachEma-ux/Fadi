@@ -2,8 +2,8 @@
  * Langue de l'interface (D-163) : français (par défaut) ou anglais, préférence locale de l'appareil. Le français
  * reste la langue source : les textes sont écrits en français dans le code et traduits à l'affichage par le
  * dictionnaire anglais (`en.json`), chargé seulement quand l'anglais est choisi. Les données du projet (saisies,
- * noms, exemples), les documents produits (PDF, DXF, IFC, rapports) et l'outil Parcelle du prototype ne sont pas
- * traduits : ce sont des contenus, pas l'interface.
+ * noms, exemples) et les documents produits (PDF, DXF, IFC, rapports) ne sont pas traduits : ce sont des contenus, pas
+ * l'interface. L'outil Parcelle a son propre dictionnaire (`parcelle-en.json`, `traduireParcelle`), fichiers exportés compris.
  */
 export type Langue = "fr" | "en";
 
@@ -112,6 +112,25 @@ export async function traduirePanneau(racine: Element, langue: Langue = LANGUE):
     return demarrerTraductionDom(t, racine, false);
   } catch {
     // Sans dictionnaire, le panneau reste lisible en français.
+    return () => undefined;
+  }
+}
+
+/**
+ * Traduit l'outil Parcelle (étape 01, document à part) avec son dictionnaire, chargé seulement en anglais, et lui donne de
+ * quoi écrire ses fichiers exportés (`window.parcelleTraduire`). Le panneau Harmonie, posé dans l'outil, garde sa traduction :
+ * `data-traduit-a-part` l'en retire. Sans dictionnaire, l'outil reste lisible en français.
+ */
+export async function traduireParcelle(doc: Document, langue: Langue = LANGUE): Promise<() => void> {
+  if (langue !== "en" || !doc.body) return () => undefined;
+  try {
+    const [{ Traducteur }, { default: dictionnaire }, { demarrerTraductionDom }] = await Promise.all([import("./traduire"), import("./parcelle-en.json"), import("./dom")]);
+    const t = new Traducteur(dictionnaire);
+    const fenetre = doc.defaultView as (Window & { parcelleTraduire?: (texte: string) => string }) | null;
+    if (fenetre) fenetre.parcelleTraduire = (texte) => t.traduire(texte);
+    doc.documentElement.lang = "en";
+    return demarrerTraductionDom(t, doc.body, false);
+  } catch {
     return () => undefined;
   }
 }

@@ -3,7 +3,7 @@
  * visibilité, opacité, style et filtre d'une couche, et état d'enregistrement. La composition locale n'est écrite au
  * serveur que par l'action « Enregistrer » ; déplacer la carte la rend seulement « non enregistrée ».
  */
-import { MAX_COUCHES, classer, classesDuReglage, couleurCategorie, couleurPixel, formatNombre, legende, COULEUR_ABSENTE, type LangueNombres, type ReglageClasses, type ValeurIndicateur, type DescriptionRaster, memeComposition, type CoucheComposee, type EntreeLegende, type ClassificationLue, type Composition, type FiltreCouche, type StyleCouche } from "@parcours/geodata-model";
+import { lireDessin, MAX_COUCHES, classer, classesDuReglage, couleurCategorie, couleurPixel, formatNombre, legende, COULEUR_ABSENTE, type LangueNombres, type ReglageClasses, type ValeurIndicateur, type DescriptionRaster, memeComposition, type CoucheComposee, type EntreeLegende, type ClassificationLue, type Composition, type DessinCouche, type FiltreCouche, type StyleCouche, type StyleEnregistre } from "@parcours/geodata-model";
 import { decimalesSeuils } from "./classement-ops";
 
 export type EtatEnregistrement =
@@ -44,6 +44,17 @@ const modifier = (c: Composition, coucheId: string, f: (k: CoucheComposee) => Co
 export const basculerVisibilite = (c: Composition, coucheId: string) => modifier(c, coucheId, (k) => ({ ...k, visible: !k.visible }));
 export const definirOpacite = (c: Composition, coucheId: string, opacite: number) => modifier(c, coucheId, (k) => ({ ...k, opacite: Math.max(0, Math.min(1, Math.round(opacite * 100) / 100)) }));
 export const definirStyle = (c: Composition, coucheId: string, style: StyleCouche) => modifier(c, coucheId, (k) => ({ ...k, style }));
+/** Trait et hachures d'une couche (GEO-048) ; un réglage remis à `undefined` retrouve le dessin d'origine. */
+export const definirDessin = (c: Composition, coucheId: string, dessin: DessinCouche | undefined) => modifier(c, coucheId, ({ dessin: _avant, ...k }) => {
+  const lu = lireDessin(dessin && Object.fromEntries(Object.entries(dessin).filter(([, v]) => v !== undefined)));
+  return lu ? { ...k, dessin: lu } : k;
+});
+/** Applique un style gardé : couleur unie, opacité, trait et hachures ; données, filtre et libellés ne changent pas. */
+export const appliquerStyleGarde = (c: Composition, coucheId: string, s: StyleEnregistre) =>
+  definirDessin(definirOpacite(definirStyle(c, coucheId, { mode: "simple", couleur: s.couleur }), coucheId, s.opacite), coucheId, s.dessin);
+/** Style d'une couche, prêt à être gardé ; `null` si elle n'est pas en couleur unie (le style dépendrait de ses données). */
+export const styleAGarder = (k: Pick<CoucheComposee, "style" | "opacite" | "dessin">): StyleEnregistre | null =>
+  k.style.mode === "simple" ? { schemaVersion: 1, couleur: k.style.couleur, opacite: k.opacite, ...(k.dessin ? { dessin: k.dessin } : {}) } : null;
 export const definirFiltre = (c: Composition, coucheId: string, filtre: FiltreCouche | null) => modifier(c, coucheId, (k) => ({ ...k, filtre }));
 
 /** Libellés d'une couche (lot C, D-GD-24) : affichés ↔ masqués ; « masqués » n'écrit aucune clé dans la composition. */

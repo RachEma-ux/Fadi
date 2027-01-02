@@ -192,6 +192,7 @@ describe("P01 · Portfolio privé et historique (DB-3)", () => {
     expect(identiques[0]!.body).toEqual(identiques[1]!.body);
     expect(identiques[0]!.body).toMatchObject({ version: 1, parent: null });
     expect((await poster(f, null, [k4], demande)).body).toEqual({ error: "version_concurrente" });
+    expect((await poster(f, null, [k4, k5])).body).toEqual({ error: "version_concurrente" });
     expect((await poster(f, 1, [{ ...k5, sha256: h("0") }])).body).toEqual({ error: "source_indisponible" });
 
     const cheminV1 = f.chemin + "/versions/1";

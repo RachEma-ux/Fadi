@@ -72,7 +72,7 @@ type Ecouteur = () => void;
 const nouvelId = (): string => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 function versEntree(projectId: string, lot: LotEnAttente, ordre: number, proprietaire: boolean): LotEntry {
-  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre, ...(lot.lus ? { lus: JSON.stringify(lot.lus) } : {}), ...(proprietaire ? { proprietaire } : {}) };
+  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre, ...(proprietaire ? { proprietaire } : {}), ...(lot.lus ? { lus: JSON.stringify(lot.lus) } : {}) };
 }
 
 function depuisEntree(e: LotEntry): LotEnAttente {
@@ -624,7 +624,7 @@ export { atelierClientExistant };
 /** Un client par projet et par onglet (la file locale est partagée par Dexie). */
 export function atelierClient(projectId: string, options: OptionsClient = {}): AtelierClient {
   let c = atelierClientExistant(projectId);
-  if (!c) {
+  if (!c || c.termine) {
     c = new AtelierClient(projectId, options);
     inscrireClientOuvert(projectId, c);
     c.demarrage = c.demarrer();

@@ -8,6 +8,7 @@
  * - l'exemple s'affiche hors du projet, marqué comme tel ; seul « Enregistrer dans le projet » l'y fait entrer ;
  * - sans parcelle ouverte, un réglage d'affichage ou un choix de référentiel ne crée pas de parcelle : il faut une saisie ;
  * - la localisation lue à l'ouverture est affichée, jamais enregistrée ; celle d'une autre parcelle est écartée ;
+ * - un exemple modifié n'est jamais fermé ni remplacé sans avertissement ; des bornes posées par l'agent le quittent ;
  * - une parcelle déjà enregistrée, l'exemple compris, s'ouvre comme avant.
  */
 const STYLE = `<style id="depart-vide-style">
@@ -37,7 +38,7 @@ export const REMPLACEMENTS_DEPART_VIDE = [
     "    // Saisie de la parcelle, sans les réglages d'affichage ni, tant qu'aucune borne n'est saisie, le référentiel choisi ;\n" +
       "    // `depart` est celle de l'outil vide.\n" +
       "    const saisie=()=>{const {display,crs,...reste}=options.capture();return JSON.stringify(reste.points.some(p=>String(p.x).trim()!==''||String(p.y).trim()!=='')?{crs,...reste}:reste);};\n" +
-      "    let exemple=false,depart=saisie();\n" +
+      "    let exemple=false,exempleOuvert='',depart=saisie();\n" +
       "    const status=(text,error=false)=>options.onStatus(text,error);",
   ],
   ["active={...file};edits=0;saved=0;ready=true;preReadyChanged=false;options.onLoad(data,file.id);", "active={...file};exemple=false;edits=0;saved=0;ready=true;preReadyChanged=false;options.onLoad(data,file.id);"],
@@ -54,13 +55,13 @@ export const REMPLACEMENTS_DEPART_VIDE = [
     "    async function remove(id){",
     "    async function ouvrirExemple(data){return operation(async()=>{\n" +
       "      if(!ready)throw new Error('Ouvrez d’abord vos fichiers avec Réessayer.');\n" +
-      "      await flush();active=null;exemple=true;edits=0;saved=0;\n" +
-      "      options.onLoad(data,'');lastSignature=JSON.stringify(options.capture());list();status('Exemple affiché, non enregistré dans le projet.');\n" +
+      "      if(garderExemple())return null;await flush();active=null;exemple=true;edits=0;saved=0;\n" +
+      "      options.onLoad(data,'');lastSignature=JSON.stringify(options.capture());exempleOuvert=saisie();list();status('Exemple affiché, non enregistré dans le projet.');\n" +
       "    });}\n" +
-      "    async function fermerExemple(){if(exemple)return operation(async()=>clearActive());}\n" +
+      "    async function fermerExemple(){if(exemple)return operation(async()=>{if(!garderExemple())clearActive();});}\n" +
       "    async function remove(id){",
   ],
-  ["isDirty:()=>preReadyChanged||saved<edits,", "isDirty:()=>preReadyChanged||saved<edits,ouvrirExemple,fermerExemple,exempleOuvert:()=>exemple,"],
+  ["isDirty:()=>preReadyChanged||saved<edits,", "isDirty:()=>preReadyChanged||saved<edits||exempleModifie(),quitterExemple,ouvrirExemple,fermerExemple,exempleOuvert:()=>exemple,"],
 
   // Localisation reçue après un changement de parcelle : elle décrit la précédente, elle est écartée.
   [
@@ -106,8 +107,38 @@ export const REMPLACEMENTS_DEPART_VIDE = [
     "  $('depart-importer').addEventListener('click',()=>$('import-open').click());\n" +
       "  $('depart-exemple').addEventListener('click',()=>fileManager.ouvrirExemple({...G.EXAMPLE,points:structuredClone(G.EXAMPLE.points),source:'manual',provenance:{kind:'fictif'}}).catch(e=>toast(e.message)));\n" +
       "  $('exemple-fermer').addEventListener('click',()=>fileManager.fermerExemple().catch(e=>toast(e.message)));\n" +
-      "  $('exemple-enregistrer').addEventListener('click',()=>fileManager.newFile(captureFile()).then(file=>{if(file)toast('Exemple enregistré dans le projet.');}).catch(e=>toast(e.message)));\n" +
+      "  $('exemple-enregistrer').addEventListener('click',()=>fileManager.newFile(captureFile(),{exemplePris:true}).then(file=>{if(file)toast('Exemple enregistré dans le projet.');}).catch(e=>toast(e.message)));\n" +
       "  $('retry-save').addEventListener('click',",
+  ],
+
+  // X-268 : exemple modifié jamais perdu sans avertissement ; des bornes posées par l'agent ne sont plus l'exemple.
+  [
+    "    const list=()=>options.onList(",
+    "    // Exemple modifié, absent du projet : prévenir avant tout geste qui le remplace (`true` : la personne le garde).\n    const exempleModifie=()=>exemple&&saisie()!==exempleOuvert,garderExemple=()=>exempleModifie()&&!options.confirmerPerte();\n    // Bornes remplacées par l'agent : ce n'est plus l'exemple, la saisie suit le circuit ordinaire.\n    const quitterExemple=()=>{if(exemple){exemple=false;list();}};\n    const list=()=>options.onList(",
+  ],
+  [
+    "await flush();if(id===active?.id){list();return;}",
+    "if(garderExemple()){list();return;}\n      await flush();if(id===active?.id){list();return;}",
+  ],
+  [
+    "async function newFile(data){",
+    "async function newFile(data,{exemplePris=false}={}){",
+  ],
+  [
+    "await flush();const file=await put(globalThis.crypto.randomUUID(),data,0);remember(file);adopt(file,data);return file;",
+    "if(!exemplePris&&garderExemple())return null;\n      await flush();const file=await put(globalThis.crypto.randomUUID(),data,0);remember(file);adopt(file,data);return file;",
+  ],
+  [
+    "    restoreFile(snapshot);fileManager?.changed();\n  }\n  function designAutoDefaults",
+    "    restoreFile(snapshot);fileManager?.quitterExemple();fileManager?.changed();\n  }\n  function designAutoDefaults",
+  ],
+  [
+    "if(!created)throw new Error('Une opération est en cours. Réessayez dans un instant.');",
+    "if(!created)throw new Error(created===null?'Import arrêté : l’exemple modifié reste affiché.':'Une opération est en cours. Réessayez dans un instant.');",
+  ],
+  [
+    "      emptyData:()=>F.blank('','EPSG:26191'),",
+    "      confirmerPerte:()=>confirm('L’exemple modifié n’est pas enregistré dans le projet. Continuer et perdre vos modifications ?'),\n      emptyData:()=>F.blank('','EPSG:26191'),",
   ],
 ];
 

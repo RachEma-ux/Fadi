@@ -24,7 +24,7 @@
 import type { ContenuK5, PorteeK5 } from "./contrat-etudes-studio-k5.js";
 import type { ReferenceEtudeStudio } from "./reference-etude-studio.js";
 import { texteContrat } from "./reference-modele.js";
-import type { ContexteSiteStudio05, ResultatEtude, RevisionEtude } from "./studio-etude.js";
+import { sansEstimationRemplacee, type ContexteSiteStudio05, type ResultatEtude, type RevisionEtude } from "./studio-etude.js";
 import { lireConfigurationStudio05 } from "./studio05-configuration.js";
 import { LimiteEmpriseSchema, type LimiteEmprise } from "./studio05-limite-emprise.js";
 import { CarteRecitSchema, cleReferenceRecit, lireRecit, recitCitable, type CarteRecit } from "./studio05-recit.js";
@@ -206,7 +206,7 @@ export function zoneEtudeValide(z: unknown): z is ZoneEtudeRapportSite {
 function contexteSansOrigine(c: ContexteSiteStudio05 | null): ContexteSiteStudio05 | null {
   return c === null ? null : {
     ...c,
-    perimetres: c.perimetres
+    perimetres: sansEstimationRemplacee(c).perimetres
       .filter((p) => p.role === "parcelle-juridique" || p.estimee === true)
       .map((p) => (p.origine ? { ...p, origine: { genre: p.origine.genre } } : p)),
   };

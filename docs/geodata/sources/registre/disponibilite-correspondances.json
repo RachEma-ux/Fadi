@@ -157,6 +157,13 @@
       "justification": "Titre et variable : précipitations annuelles 2024 (mm)."
     },
     {
+      "fiche": "chirps-mar-precipitations-mensuelles-2025",
+      "sous_familles": [
+        "D01.02"
+      ],
+      "justification": "Titre et variable : précipitations de chaque mois de 2025 et leur somme (mm)."
+    },
+    {
       "fiche": "copernicus-dem-mar-altitude",
       "sous_familles": [
         "C01.02"
@@ -677,8 +684,8 @@
     }
   ],
   "comptages": {
-    "fiches": 64,
-    "liens": 142,
+    "fiches": 65,
+    "liens": 143,
     "territoires_declares": 21
   }
 }

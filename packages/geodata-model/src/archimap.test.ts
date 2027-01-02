@@ -9,10 +9,11 @@
 import { describe, expect, it } from "vitest";
 import { classer, COULEUR_ABSENTE, legende } from "./classification.js";
 import { COMPOSITION_INITIALE, validerComposition } from "./composition.js";
+import { ecrireAdresseVue, lireAdresseVue } from "./adresse-vue.js";
+import { bandeDe, couleurBande, ecrireBandes, lireBandes } from "./terrain/bandes.js";
 import { composerPlanDiagramme, encoderExportDiagramme, type CalqueExport } from "./export-diagramme.js";
 import { distanceM } from "./mesures.js";
 import { decalagesEclates } from "./presentation-diagramme.js";
-import { couleurPixel, validerDeclarationRaster } from "./raster.js";
 import { ligneDeVisee, type SceneG14, type VolumeG14 } from "./visibilite.js";
 
 const octetsEnTexte = (octets: Uint8Array) => Array.from(octets, (c) => String.fromCharCode(c)).join("");
@@ -49,9 +50,18 @@ describe("C03 · remplissage, trait, épaisseur et hachures", () => {
     }
   });
 
-  it("manque : ni couleur de trait, ni épaisseur, ni hachure ne survivent à une composition relue", () => {
-    const r = avec({ mode: "simple", couleur: "#cc7711", couleurTrait: "#000000", epaisseur: 3, hachure: "diagonale" });
-    expect(r.ok && r.composition.couches[0]!.style).toEqual({ mode: "simple", couleur: "#cc7711" });
+  it("remplissage, épaisseur et hachures changent séparément et se relisent sans perte dans une composition", () => {
+    const base = { coucheId: "batiments", versionId: "v1", visible: true, opacite: 0.4, style: { mode: "simple", couleur: "#cc7711" }, filtre: null };
+    const relu = (couche: object) => {
+      const r = validerComposition(JSON.parse(JSON.stringify({ ...COMPOSITION_INITIALE, couches: [couche] })));
+      return r.ok ? r.composition.couches[0] : null;
+    };
+    const dessins = [{ epaisseur: 0 }, { epaisseur: 3.5 }, { trait: "#101010" }, { hachures: "obliques" }, { trait: "#101010", epaisseur: 3.5, hachures: "croisees" }];
+    for (const dessin of dessins) expect(relu({ ...base, dessin })).toEqual({ ...base, dessin });
+    // Changer le remplissage laisse le trait et les hachures ; aucun réglage : rien n'est écrit.
+    expect(relu({ ...base, style: { mode: "simple", couleur: "#2563eb" }, dessin: dessins[4] })).toMatchObject({ style: { couleur: "#2563eb" }, dessin: dessins[4] });
+    expect(Object.keys(relu({ ...base, dessin: {} })!)).not.toContain("dessin");
+    for (const dessin of [{ epaisseur: 9 }, { trait: "noir" }, { hachures: "briques" }]) expect(relu({ ...base, dessin })).toBeNull();
   });
 });
 
@@ -68,14 +78,12 @@ describe("T03 · bandes altimétriques", () => {
     ]);
   });
 
-  it("manque : le relief se colore en dégradé continu ; une classe y vaut une valeur exacte, jamais une bande", () => {
-    const degrade = { palette: "relief", min: 0, max: 400, classes: null } as const;
-    expect(couleurPixel(110, degrade)).not.toEqual(couleurPixel(190, degrade));
-    const classes = [{ valeur: 100, libelle: "100 à 200 m", couleur: "#a1dab4" }];
-    expect(couleurPixel(100, { ...degrade, classes })).toEqual([0xa1, 0xda, 0xb4, 255]);
-    expect(couleurPixel(150, { ...degrade, classes })).toEqual([0, 0, 0, 0]);
-    // Une bande déclarée avec ses bornes n'est pas une classe du contrat.
-    expect(validerDeclarationRaster({ unite: "m", grandeur: "altitude", palette: "relief", classes: [{ min: 100, max: 200, libelle: "bande", couleur: "#a1dab4" }] }).ok).toBe(false);
+  it("bornes et palette posées sur le relief : la même bande pour la tuile et pour la légende, sans altitude rien n'est peint", () => {
+    const bandes = { limites: bornes, couleurs: palette };
+    expect(altitudes.map((z) => bandeDe(z, bornes))).toEqual([0, 1, 1, 2, 3]);
+    expect(altitudes.map((z) => couleurBande(z, bandes))).toEqual([[255, 255, 204, 255], [161, 218, 180, 255], [161, 218, 180, 255], [65, 182, 196, 255], [37, 52, 148, 255]]);
+    expect(couleurBande(null, bandes)).toEqual([0, 0, 0, 0]);
+    expect(lireBandes(ecrireBandes(bandes))).toEqual(bandes);
   });
 });
 
@@ -100,23 +108,29 @@ describe("V02 · visibilité en trois dimensions", () => {
 });
 
 describe("D04 · projections à un et deux points de fuite", () => {
-  it("manque : une vue enregistrée ne garde qu'un centre, un zoom et un cap ; aucune projection ne s'y sauve", () => {
+  it("manque : une vue garde une inclinaison et un globe ; une projection à points de fuite est refusée", () => {
     const r = validerComposition({ ...COMPOSITION_INITIALE, camera: { lon: 6.6, lat: 46.5, zoom: 15, cap: 30, projection: "deux-points", inclinaison: 45 } });
-    expect(r.ok && r.composition.camera).toEqual({ lon: 6.6, lat: 46.5, zoom: 15, cap: 30 });
+    expect(r.ok).toBe(false);
   });
 });
 
 describe("K01 · vues enregistrées", () => {
-  it("centre, zoom et cap se relisent exactement", () => {
-    const camera = { lon: -7.588123456, lat: 33.573987654, zoom: 14.25, cap: 211.5 };
+  it("centre, zoom, cap, inclinaison et projection se relisent exactement", () => {
+    const camera = { lon: -7.588123456, lat: 33.573987654, zoom: 14.25, cap: 211.5, inclinaison: 42.5, projection: "globe" };
     const r = validerComposition(JSON.parse(JSON.stringify({ ...COMPOSITION_INITIALE, camera })));
     expect(r.ok && r.composition.camera).toEqual(camera);
   });
 
-  it("manque : ni inclinaison, ni miniature ne sont gardées avec la vue", () => {
-    const r = validerComposition({ ...COMPOSITION_INITIALE, miniature: "octets", camera: { lon: 0, lat: 0, zoom: 3, cap: 0, inclinaison: 60 } });
+  it("le lien d'une vue rend la même pose ; une vue à plat s'écrit comme avant", () => {
+    const camera = { lon: 6.6323, lat: 46.5197, zoom: 14.25, cap: 211.5, inclinaison: 42.5 };
+    const lien = (c: object) => ecrireAdresseVue({ camera: { ...camera, ...c }, carteId: null, couches: [], indicateur: null });
+    expect(lireAdresseVue(lien({}))!.camera).toEqual(camera);
+    expect(lireAdresseVue(lien({ projection: "globe" }))!.camera).toEqual({ ...camera, projection: "globe" });
+    expect(new URLSearchParams(lien({ inclinaison: undefined })).get("v")).toBe("6.6323,46.5197,14.25,211.5");
+    for (const v of ["6,46,10,0,61", "6,46,10,0,5,plan", "6,46,10,0,5,globe,1"]) expect(lireAdresseVue(`v=${v}`)).toBeNull();
+    // La miniature ne voyage jamais dans la composition : elle est gardée à part, lue par son auteur.
+    const r = validerComposition({ ...COMPOSITION_INITIALE, miniature: "octets" });
     expect(r.ok && Object.keys(r.composition).sort()).toEqual(["camera", "couches", "fond", "format"]);
-    expect(r.ok && Object.keys(r.composition.camera).sort()).toEqual(["cap", "lat", "lon", "zoom"]);
   });
 });
 

@@ -80,6 +80,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const [catalogue, definirCatalogue] = useState<readonly CoucheCatalogue[] | null>(null);
   const [erreur, definirErreur] = useState(false);
   const [methode, definirMethode] = useState<Methode>("directe");
+  const [mode, definirMode] = useState("marche");
   const [resultat, definirResultat] = useState<ResultatMobilite | null>(null);
   const [attente, definirAttente] = useState(false);
   const [annule, definirAnnule] = useState(false);
@@ -123,6 +124,8 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const positionSite = site && lecture.etat === "prete" ? lecture.valeur.position : null;
   const departSiteIndisponible = !offreSeule && !reseau && !!site && !positionSite;
   // Relecture (P2) : sur réseau, le nœud de départ est contrôlé par le serveur contre le site du contexte de l'étude.
+  // Un trajet en transports publics demande des horaires ; le réseau seul n'en donne pas, rien n'est donc envoyé.
+  const transports = reseau && mode === "transports";
   const reseauSansSite = reseau && (!site || !positionSite);
 
   function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); definirRefus({}); }
@@ -206,10 +209,11 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
                 </label>
                 <label>{M.depart}<input required name="depart" maxLength={200} translate="no" /></label>
                 <label>{M.mode}
-                  <select name="mode">
+                  <select name="mode" value={mode} onChange={e => definirMode(e.target.value)}>
                     <option value="marche">{M.modeMarche}</option>
                     <option value="pmr">{M.modePmr}</option>
                     <option value="velo">{M.modeVelo}</option>
+                    <option value="transports">{M.modeTransports}</option>
                     <option value="voiture">{M.modeVoiture}</option>
                   </select>
                 </label>
@@ -221,6 +225,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && site && lecture.etat === "revision" && <p role="alert">{M.revisionModifiee}</p>}
           {!offreSeule && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
           {!offreSeule && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
+          {transports && <p role="status">{M.transportsNonEvalues}</p>}
           {reseau && !site && <p role="status">{M.reseauSansSite}</p>}
           {!offreSeule && !reseau && positionSite && site && lecture.etat === "prete" && (
             <p>
@@ -244,7 +249,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
               </div>
             </fieldset>
           )}
-          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>
+          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite || transports}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>
         </form>
       )}
       </SectionPliee>

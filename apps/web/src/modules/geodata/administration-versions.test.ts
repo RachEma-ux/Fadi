@@ -136,7 +136,7 @@ it("B7-1 · tous les textes de l'écran existent en anglais", () => {
     "Confirmer le lien", "Confirmer le retrait du lien", "Ne rien changer", "Relief relié.", "Lien avec le relief retiré.",
     "Seule une version publiée se relie à un relief.", "Le calcul n’est pas autorisé pour ce relief.", "Ce relief n’a pas de fichier d’altitude local et attesté.",
     "Motif de retrait obligatoire (10 à 500 caractères).", "Seule une version publiée ou remplacée se retire.", "Version de terrain introuvable.", "Publication bloquée.",
-    "Rôle GeoData requis pour cette action.", "Rôle GeoData « responsable-publication » requis.", "Seule une version en préparation se publie.",
+    "Rôle GeoData requis pour cette action.", "Rôle GeoData « Responsable de publication » requis.", "Seule une version en préparation se publie.",
     "Version sans dérivés ni couverture : la traiter avant de la publier.",
   ])];
   expect(traductionsIncompletes((s) => t.traduire(s), textes)).toEqual([]);

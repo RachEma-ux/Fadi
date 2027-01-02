@@ -139,6 +139,32 @@ avec la raison affichée. Aucune donnée n'est inventée ; aucune donnée de dé
   autorisée existera.
 - Fenêtre : 90 jours, configurable et versionnée ; seuil : 20 biens distincts par cellule publiée, versionné.
 
+## Revue des droits et relevé du baromètre
+
+Échéance en vigueur : **avant le 31.01.2027** (`revueAvant` du registre). Dès cette date, sans revue, la carte, le
+catalogue et les exports cessent de servir les prix.
+
+**Rappels** : à partir de 21 jours avant l'échéance (10.01.2027), un avis paraît dans la CI
+(`scripts/geodata/echeances-revue.mjs`) et sous la couche de prix concernée, dans le catalogue (`rappelRevuePrix`).
+
+**Cadence** : le baromètre est relevé à chaque revue des droits, donc au moins une fois avant chaque échéance. Une
+nouvelle édition est un nouvel import archivé ; la précédente n'est jamais écrasée. Si la page n'a pas changé, la revue
+le note et aucun import n'est fait.
+
+**Qui** : la revue est faite par une personne, jamais par un automate ni par un agent. Elle est nommée par le maître
+d'ouvrage avant l'échéance. Le dépôt est public : son nom reste dans le dossier interne, et le registre n'écrit que sa
+fonction (`responsable`).
+
+**Points à relire**, source par source :
+1. la licence déclarée par la page, et la phrase de reproduction autorisée ;
+2. les conditions générales et `robots.txt` ;
+3. la mention et le lien d'attribution affichés par Fadi ;
+4. la date de l'édition publiée, comparée à la dernière importée ;
+5. le statut des sources bloquées ou candidates. Mubawab et Avito restent écartés sans autorisation écrite.
+
+**Clôture** : la personne donne son accord écrit ; ensuite seulement, une PR met à jour `revueLe`, `revueAvant`,
+`version` et, au besoin, `responsable` dans `prix-sources.json`. Aucune date n'est repoussée sans cette relecture.
+
 ## Annexe A — Modèle de demande (à envoyer par le maître d'ouvrage)
 
 Objet : Fadi — demande d'autorisation de réutilisation de données de prix immobiliers

@@ -4944,7 +4944,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)), idx.courante);
         setBrouillonCharge(true);
         setRelue({ id: idx.courante, lu: true });
-        finirOuverture();
         const { id, brouillonDe } = plancheDe(idx);
         const chargee: PlancheChargee = { id, brouillonDe: brouillonDe ?? null };
         vueGardee.current = gardeLaVue(plancheChargee.current, chargee, videAvant);
@@ -6868,7 +6867,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // G21-b : découpe laser des contours d'une couche du contexte K1 (même document, mêmes droits relus au serveur).
   const decoupeLaser = useMemo(() => decoupePourLaser(terrainScene, documentK1, repereK1, relireTerrainK1, relireContoursK1,
     (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (e) => e instanceof ErreurTerrainGeoData && e.code === "trop-grand",
-    (nom, texte, type) => telechargerFichier(new Blob([texte], { type }), nom)),
+    (nom, contenu, type) => telechargerFichier(new Blob([contenu as BlobPart], { type }), nom)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- le repère est recréé à chaque rendu : sa valeur fait foi.
     [terrainScene, documentK1, JSON.stringify(repereK1)]);
   const reliefA10 = terrainScene.tuiles;
@@ -12077,10 +12076,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
-  /** Où en est le contenu de chaque jalon sur le compte, pour la Planche `planche`. */
-  const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
   /** Planche dont `registreRef` tient le registre : à l'ouverture d'une autre, il reste le précédent le temps de la lecture. */
   const registreDeRef = useRef<string | null>(null);
+  /** Où en est le contenu de chaque jalon sur le compte, pour la Planche `planche`. */
+  const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
   if (!versionsCompteRef.current)
     versionsCompteRef.current = creerSuiviVersionsCompte({
       arret: arretDuCompte,
@@ -18482,10 +18481,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
     if (!projet || sesOccupe) return;
-    const attente = avisOuverture();
-    if (attente) return setSesErreur(attente);
     // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
     if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
+    const attente = avisOuverture();
+    if (attente) return setSesErreur(attente);
     setSesOccupe(true);
     setSesErreur(null);
     try {
@@ -21126,7 +21125,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ref={importFabricantRef}
         type="file"
         multiple
-        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,.3mf,.dae,.3ds,.ply,.fbx,.step,.stp,.iges,.igs,.3dm,.usd,.usda,.usdc,.usdz"
+        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,.3mf,.dae,.3ds,.ply,.fbx,.step,.stp,.iges,.igs,.3dm,.skp,.usd,.usda,.usdc,.usdz"
         hidden
         onChange={(e) => {
           const f = Array.from(e.currentTarget.files ?? []);
@@ -22671,7 +22670,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeVersion}
               />
             )}
-            {panneau === "fiche-projet" && <PanneauFicheProjet fiche={ficheDe(hist.present.modele)} lecture={readOnly} onFiche={poserUneFiche} />}
+            {panneau === "fiche-projet" && <PanneauFicheProjet key={indexPlanches.courante} fiche={ficheDe(hist.present.modele)} lecture={readOnly} onFiche={poserUneFiche} />}
             {panneau === "accrochage" && <PanneauAccrochage force={forceAccrochage} presqueMm={presqueMm} onPresque={setPresqueMm} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} />}
             {panneau === "metre-mesure" && (
               <PanneauMetreMesure

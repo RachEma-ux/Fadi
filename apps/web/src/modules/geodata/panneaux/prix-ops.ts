@@ -202,6 +202,23 @@ export function formaterDatePrix(d: string | null | undefined): string | null {
   return Number.isNaN(t) ? d : new Date(t).toLocaleDateString("fr-CH", { timeZone: "Europe/Zurich" });
 }
 
+/** Même délai que l'avertissement de la CI (`scripts/geodata/echeances-revue.mjs`). */
+export const DELAI_RAPPEL_REVUE_JOURS = 21;
+
+/**
+ * Rappel de la revue des droits (X-145, GWS-488) : à partir de 21 jours avant l'échéance la plus proche des sources
+ * servies, rien avant. Passé l'échéance, le serveur ferme les prix et le dit lui-même. `jour` : date suisse AAAA-MM-JJ.
+ */
+export function rappelRevuePrix(sources: readonly { readonly statut: string; readonly revueAvant: string | null }[], jour: string): string | null {
+  const echeance = sources.filter((s) => statutSourceUtilisable(s.statut)).map((s) => s.revueAvant).filter((d): d is string => !!d).sort()[0];
+  if (!echeance) return null;
+  const reste = Math.round((Date.parse(echeance) - Date.parse(jour)) / 86_400_000);
+  if (!(reste > 0 && reste <= DELAI_RAPPEL_REVUE_JOURS)) return null;
+  return `Droits à revoir avant le ${formaterDatePrix(echeance)}. Sans revue, ces prix ne seront plus affichés à partir de cette date.`;
+}
+/** Date du jour, heure suisse. */
+export const jourSuissePrix = (t = new Date()): string => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(t);
+
 /** Lignes de niveau ville d'une transaction, dans l'ordre des types de biens. */
 export function lignesVillePrix(lignes: readonly LignePrixRecue[], transaction: "vente" | "location"): LignePrixRecue[] {
   const rang = (t: string) => { const i = ORDRE_TYPES.indexOf(t); return i < 0 ? ORDRE_TYPES.length : i; };

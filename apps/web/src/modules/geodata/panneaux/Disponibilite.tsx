@@ -5,6 +5,7 @@
  * sous-famille (sources ordonnées, producteur, millésime, licence, droits, exploitation commerciale) ; emprises des
  * versions publiées concernées envoyées à la carte. Un état « inconnu » n'est jamais présenté comme une absence.
  */
+import { SommaireSimple } from "./SommairePliable";
 import { useEffect, useMemo, useState } from "react";
 import {
   ETATS_DISPONIBILITE, LIBELLES_ETATS_DISPONIBILITE, LIBELLES_EXPLOITATION_COMMERCIALE, LIBELLES_MOTIFS_DISPONIBILITE, LIBELLES_USAGES, USAGES,
@@ -150,24 +151,24 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
         const liens = new Map(d.rattachements.map((lien) => [lien.sousFamille, lien]));
         const correspondances = resultats.filter((c) => liens.has(c.code));
         return correspondances.length > 0 && <details key={d.code} data-gd-dispo-metier={d.code}>
-          <summary><strong translate="no">{d.code} — {d.nom}</strong> <Comptes comptes={compterCellules(correspondances)} /></summary>
+          <SommaireSimple><strong translate="no">{d.code} — {d.nom}</strong> <Comptes comptes={compterCellules(correspondances)} /></SommaireSimple>
           {rendreCellules(correspondances, liens)}
         </details>;
       }) : regroupement === "domaine" ? familles.map((d) =>
         <details key={d.code} data-gd-dispo-domaine={d.code}>
-          <summary><strong translate="no">{d.code} — {d.nom}</strong>
+          <SommaireSimple><strong translate="no">{d.code} — {d.nom}</strong>
             <span className="gd-dispo-aperçu-familles" translate="no">{d.familles.map((f) => f.code + " " + f.nom).join(" · ")}</span>
             <Comptes comptes={compterCellules(d.familles.flatMap((f) => f.cellules))} />
-          </summary>
+          </SommaireSimple>
           {d.familles.map(rendreFamille)}
         </details>
       ) : regroupement === "famille" ? projections?.referentiels?.map((r) =>
-        <details key={r.nom}><summary translate="no">{r.nom}</summary>
+        <details key={r.nom}><SommaireSimple><span translate="no">{r.nom}</span></SommaireSimple>
           <p translate="no">{r.referentiel}</p>
           {rendreCellules(resultats.filter((c) => r.sousFamilles.includes(c.code)))}
         </details>
       ) : projections?.natures?.filter((n) => !nature || nature === (n.code ?? "inconnue")).map((n) =>
-        <details key={n.code ?? "inconnue"}><summary>{n.libelle ?? "Nature inconnue"}</summary>
+        <details key={n.code ?? "inconnue"}><SommaireSimple>{n.libelle ?? "Nature inconnue"}</SommaireSimple>
           {rendreCellules(resultats.filter((c) => aPourNature(c, n.code ?? "inconnue")))}
         </details>
       )}
@@ -176,7 +177,7 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
 
   function rendreFamille(f: (typeof familles)[number]["familles"][number]) {
     return <details key={f.code} className="gd-dispo-famille" data-gd-dispo-famille={f.code}>
-      <summary><span translate="no">{f.code} — {f.nom}</span> <Comptes comptes={compterCellules(f.cellules)} /></summary>
+      <SommaireSimple><span translate="no">{f.code} — {f.nom}</span> <Comptes comptes={compterCellules(f.cellules)} /></SommaireSimple>
       {rendreCellules(f.cellules)}
     </details>;
   }

@@ -413,7 +413,28 @@ check("coupe en 3D : la matière coupée est remplie (coupe N–S, plan) ; rien 
 await page.locator('.barre-mode button:has-text("Documents")').click();
 await page.waitForSelector(".atelier-docs");
 await page.locator(".docs-nouvelle > summary").click();
+// Chaque enregistrement relit les références. Ici la relecture est retenue : la vue enregistrée garde la référence déjà lue.
+const refsExternes = (u) => u.pathname === `/projects/${pid}/atelier/references-externes`;
+let rendreRefs = null;
+const refsRendues = new Promise((r) => (rendreRefs = r));
+let refsRetenues = 0;
+await page.route(refsExternes, async (route) => {
+  refsRetenues++;
+  await refsRendues;
+  await route.continue();
+});
+const revisionAvantPlan = (await modele(pid)).revision;
 await page.locator('[data-nouvelle="plan"]').click();
+await attendu(page.waitForFunction((avant) => {
+  const r = /^Enregistré · r(\d+)/.exec(document.querySelector(".barre-sync")?.textContent ?? "");
+  const vue = document.querySelector('[data-detail="vue"]');
+  return !!r && Number(r[1]) > avant && vue?.querySelector(".docs-apercu")?.getAttribute("aria-busy") === "false" && !!vue.querySelector(".docs-svg svg");
+}, revisionAvantPlan, { timeout: 60000 }), "avant « plan enregistré : la référence externe reste dessinée pendant sa relecture »");
+for (let k = 0; k < 100 && refsRetenues === 0; k++) await page.waitForTimeout(100);
+const pendantRelecture = (await page.locator('[data-detail="vue"] .docs-avertissements').allTextContents()).join(" ");
+check("plan enregistré : la référence externe reste dessinée pendant sa relecture", refsRetenues > 0 && /Référence externe « .* » dessinée en trait fin/.test(pendantRelecture) && !/non dessinée/.test(pendantRelecture), `${refsRetenues} relecture(s) retenue(s) · ${/Référence externe « .*? » [^»]{0,70}/.exec(pendantRelecture)?.[0] ?? "aucune référence dite"}`);
+// La route reste posée : elle laisse passer toutes les relectures suivantes.
+rendreRefs();
 await page.waitForSelector('[data-detail="vue"] .docs-svg svg', { timeout: 60000 });
 await attendu(page.waitForFunction(() => /dessinée en trait fin/.test(document.querySelector(".docs-avertissements")?.textContent ?? ""), null, { timeout: 45000 }), "avant « plan en document : la référence externe est dessinée en trait fin, avec sa révision … »");
 check("plan en document : la référence externe est dessinée en trait fin, avec sa révision publiée", /Référence externe « .* » dessinée en trait fin/.test((await page.locator(".docs-avertissements").textContent().catch(() => "")) ?? ""));

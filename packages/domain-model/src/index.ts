@@ -22,6 +22,7 @@ export * from "./studio-etude.js";
 export { reviserAffichageEtude } from "./studio-affichage.js";
 export {
   CONTEXTES_GEODATA_MAX_STUDIO05, ContexteGeoDataStudio05Schema, ContextesGeoDataStudio05Schema, avecContextesGeoData, FORMAT_CONTEXTE_GEODATA_STUDIO05, lireConfigurationStudio05,
+  ROLES_REFERENCE_STUDIO05, SECTIONS_DOSSIER_STUDIO05, type RoleReferenceStudio05, type SectionDossierStudio05,
   type ConfigurationStudio05, type ContexteGeoDataStudio05,
 } from "./studio05-configuration.js";
 export * from "./studio05-comparaison.js";
@@ -46,6 +47,7 @@ export * from "./contrat-studio-atelier-planche-k3.js";
 export * from "./contrat-livrables-modele-k4.js";
 export * from "./contrat-etudes-studio-k5.js";
 export * from "./studio05-limite-emprise.js";
+export * from "./studio05-ombres.js";
 export * from "./studio05-publication.js";
 export * from "./studio05-forme.js";
 export * from "./handoff-parcours-k5.js";

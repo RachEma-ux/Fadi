@@ -3,6 +3,7 @@ import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometr
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche, retirerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
@@ -37,15 +38,20 @@ type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: L
   epoqueInitiale?: Reference | undefined; surFermeture?(): void;
   /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
   chargerAxonometrie?: ((id: string, revision: number, signal: AbortSignal) => Promise<LectureAxonometrieRecue>) | undefined;
-  retour?: { libelle: string; cle: string; revenir(): void } | undefined };
+  retour?: { libelle: string; cle: string; revenir(): void } | undefined;
+  /** Le bouton a été pressé pendant le chargement de l'éditeur : il s'ouvre dès qu'il est là. */
+  ouvrirAuMontage?: boolean | undefined };
 import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
 import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
 import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture, ouvrirAuMontage }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
+  // Le bouton reçoit la main avant l'ouverture : la fermeture du dialogue la lui rendra.
+  const bouton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { if (ouvrirAuMontage) { bouton.current?.focus(); ouvrir(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   // R1-064 : la révision de l'adresse ne s'ouvre qu'une fois ; refermé puis rouvert, le dialogue part à neuf.
@@ -61,7 +67,7 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   const brouillonSynthese=useRef<BrouillonSynthese>(undefined);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
   return <>
-    <button type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
+    <button ref={bouton} type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde} brouillonSynthese={brouillonSynthese}
@@ -206,12 +212,11 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     if (!cle3D || !chargerAxonometrie || !diagrammeId || !revision3D) return;
     // Même révision, même tentative, déjà lue : le retour en 3D reprend cette lecture, sans nouvel appel (GDE-L13).
     if (lectureServeur?.cle === cle3D && lectureServeur.resultat.etat === "disponible") return;
-    const controle = new AbortController();
-    chargerAxonometrie(diagrammeId, revision3D, controle.signal).then(
-      resultat => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat }); },
-      erreur => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat: echecAxonometrie(erreur) }); },
-    );
-    return () => controle.abort();
+    const calcul = calculs.lancer("diagramme.axonometrie", signal => chargerAxonometrie(diagrammeId, revision3D, signal));
+    void calcul.issue.then(i => {
+      if (i.etat !== "ecartee") recevoirServeur({ cle: cle3D, resultat: i.etat === "ok" ? i.valeur : echecAxonometrie(i.erreur) });
+    });
+    return calcul.annuler;
   }, [cle3D, chargerAxonometrie, diagrammeId, revision3D]);
   const resultat3D = cleLecture && lectureServeur?.cle === cleLecture ? lectureServeur.resultat : undefined;
   const refus3D = resultat3D?.etat === "indisponible" ? resultat3D.refus[0] : undefined;

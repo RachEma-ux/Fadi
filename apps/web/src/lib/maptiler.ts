@@ -19,7 +19,7 @@
  *   géolocalisation, l'écran le dit.
  */
 import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER } from "@parcours/geodata-model";
-import { poserCompteDesEnvois } from "./envois-du-compte";
+import { envoisDuCompteAffiche, poserCompteDesEnvois } from "./envois-du-compte";
 
 /** Noms de stockage partagés avec les fonds de GeoData (`@parcours/geodata-model`, D-GD-15). */
 export const MAPTILER_KEY_STORAGE = CLE_LOCALE_MAPTILER;
@@ -118,7 +118,9 @@ export function definirCompteOnglet(id: string | null): void {
   compteOnglet = id;
   poserCompteDesEnvois(id);
   // Lu par l'outil Parcelle, ouvert dans un cadre de la même origine.
-  (globalThis as { fadiCompteOnglet?: string | null }).fadiCompteOnglet = id;
+  const page = globalThis as { fadiCompteOnglet?: string | null; fadiEnvoisDuCompte?: typeof fetch | null };
+  page.fadiCompteOnglet = id;
+  page.fadiEnvoisDuCompte = id === null ? null : envoisDuCompteAffiche();
 }
 
 /** Prévenu quand une vérification constate que la session n'est plus celle du compte de l'onglet. */

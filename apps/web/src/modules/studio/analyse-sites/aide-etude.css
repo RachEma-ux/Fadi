@@ -1,0 +1,85 @@
+/* E44 : outils de l'étude, fenêtres, schémas des familles, rôles et sections du dossier. */
+.as-context { flex-wrap: wrap; row-gap: 8px; }
+.as-outils-etude { display: flex; flex-wrap: wrap; gap: 8px; }
+.analyse-sites :is(.as-outils-etude, .as-roles, .as-scene, .as-fenetre, .as-parametres) button:not(li > button) {
+  display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 0;
+}
+.as-outils-etude button { font-size: 12px; min-height: 38px; }
+.analyse-sites .as-fenetre {
+  width: min(620px, calc(100vw - 24px)); max-height: min(88vh, 900px); padding: 0; margin: auto;
+  background: #161616; color: #e9ebe6; border: 1px solid #6e675a; border-radius: 4px; overflow: hidden;
+}
+.as-fenetre[open] { display: flex; flex-direction: column; }
+.analyse-sites .as-fenetre[data-large] { width: min(1080px, calc(100vw - 24px)); }
+.as-fenetre::backdrop { background: rgba(0, 0, 0, .66); }
+.analyse-sites .as-fenetre > header { height: auto; gap: 10px; padding: 12px 16px; flex: none; }
+.analyse-sites .as-fenetre > header h2 { font-size: 18px; margin: 0; flex: 1; }
+.analyse-sites .as-fenetre > header button { min-width: 44px; min-height: 44px; justify-content: center; border-color: transparent; }
+.as-fenetre-corps { padding: 6px 20px 20px; overflow: auto; }
+.analyse-sites .as-fenetre h3 { margin: 18px 0 8px; }
+.analyse-sites .as-fenetre li { font-size: 13px; color: #d5e1e4; }
+.as-sequence { padding-left: 22px; }
+.as-sequence li { padding: 7px 0; }
+.as-sequence li > a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--acc); }
+.as-sequence li > span { display: block; }
+.analyse-sites .as-fenetre em { font-style: normal; font-size: 12px; border: 1px solid #6e675a; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
+.as-sequence li[data-faite] em, .as-echanges em[data-lie] { color: #b5d1ce; border-color: #6d8186 !important; }
+.as-cahier, .as-raccourcis, .as-illustrations, .as-echanges, .as-roles ul { list-style: none; padding: 0; margin: 0; }
+.as-cahier { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.as-cahier button, .as-raccourcis button { display: grid; gap: 2px 12px; align-items: center; width: 100%; height: 100%; text-align: left; }
+.as-cahier button { grid-template-columns: 34px 1fr auto; }
+.as-cahier button > span { grid-column: 2; }
+.as-cahier button > svg { grid-column: 3; grid-row: 1 / span 2; }
+.as-raccourcis { display: grid; gap: 8px; }
+.as-raccourcis button { grid-template-columns: 1fr auto; }
+.as-raccourcis button > span { grid-column: 1; }
+.as-raccourcis button > svg { grid-column: 2; grid-row: 1 / span 2; }
+.as-cahier button > span, .as-raccourcis button > span, .as-illustrations button > span:last-child { font-size: 12px; color: #aebfb8; }
+.as-suite { border-left: 3px solid var(--acc); padding: 2px 0 2px 14px; }
+.analyse-sites .as-suite a { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 14px; border: 1px solid; text-decoration: none; }
+.as-illustrations { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-top: 14px; }
+.as-illustrations button { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 0 0 10px; text-align: left; overflow: hidden; }
+.as-illustrations button > span { padding: 0 12px; }
+.as-illustrations svg, .as-scene > svg { display: block; width: 100%; height: auto; }
+.as-scene { margin: 0; }
+.as-scene > svg { max-height: 420px; background: #1c1c1c; }
+.as-scene figcaption { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; margin-top: 10px; font-size: 13px; color: #aebfb8; }
+.as-scene figcaption strong { color: #e9ebe6; font-weight: 500; grid-column: 1; }
+.as-scene figcaption button { grid-column: 2; grid-row: 1 / span 2; }
+.as-choix-taille, .as-actions-etat { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.as-image-agrandie { max-height: 65vh; overflow: auto; background: #1c1c1c; }
+.as-image-agrandie > svg { display: block; width: 100%; max-height: 65vh; }
+.as-image-agrandie[data-native] > svg { width: 1280px; max-width: none; max-height: none; }
+.as-confirmer { border: 1px solid var(--acc); padding: 6px 14px; margin-top: 12px; }
+.as-echanges li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.as-echanges li > strong, .as-echanges li > span { grid-column: 1; }
+.as-echanges li > em { grid-column: 2; grid-row: 1 / span 2; }
+.as-roles { margin: 0 0 24px; }
+.as-roles-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.analyse-sites .as-roles-tete h2 { margin: 0; }
+.as-roles-tete > button { margin-left: auto !important; }
+.as-roles ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.as-roles li > button { display: grid; grid-template-columns: 26px 1fr; gap: 6px 10px; width: 100%; height: 100%; text-align: left; align-items: center; padding: 12px; }
+.as-roles li strong, .as-roles li strong + span { display: block; }
+.as-roles li strong + span { font-size: 12px; color: #aebfb8; }
+.as-role-etat { grid-column: 2; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #aebfb8; }
+[data-retenu] > .as-role-etat { color: #b5d1ce; }
+.as-references { min-width: 0; }
+.as-references code { overflow-wrap: anywhere; }
+.as-sections-dossier { border: 1px solid var(--line); padding: 4px 14px 8px; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 0 22px; }
+.analyse-sites .as-sections-dossier label { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin: 0; }
+.as-sections-dossier small { color: #aebfb8; }
+@media (max-width: 850px) {
+  .as-outils-etude { width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .as-outils-etude button { min-height: 44px; min-width: 44px; justify-content: center; }
+  .as-outils-etude button:not(:first-child) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .analyse-sites .as-outils-etude button:first-child { margin-right: auto; flex: 0 1 auto; min-width: 0; padding-inline: 6px; white-space: nowrap; }
+  .as-outils-etude button:not(:first-child) { flex: none; }
+  .as-cahier { grid-template-columns: 1fr; }
+  .as-roles ul { grid-template-columns: 1fr; }
+  .as-scene figcaption { grid-template-columns: 1fr; }
+  .as-scene figcaption button { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; }
+  .as-fenetre-corps { padding: 4px 14px 16px; }
+}
+.as-familles-bascule > svg { transition: transform 0.12s; }
+.as-familles-bascule[aria-expanded="true"] > svg { transform: rotate(180deg); }

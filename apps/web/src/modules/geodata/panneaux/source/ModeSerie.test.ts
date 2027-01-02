@@ -60,7 +60,9 @@ describe("Série temporelle des versions effectivement retenues", () => {
     const html = renderToStaticMarkup(createElement(ModeSerie, { series: resultat.series }));
     expect(html).toContain('data-gd-graphique="courbe"');
     expect(html).toContain('data-gd-source-serie-version="v-2021"');
-    expect(html).toContain("n. d.");
+    expect(html).not.toContain("n. d.");
+    expect(html).toContain('gd-txt-nd">Non évaluée</text>');
+    expect(html).toContain("<td>Non évaluée</td>");
     expect(html).toContain("L’axe horizontal n’est pas proportionnel");
     expect(html.match(/<path d="([^"]*)"/)?.[1]?.match(/M/g)).toHaveLength(2);
     expect(html).not.toContain("2022");

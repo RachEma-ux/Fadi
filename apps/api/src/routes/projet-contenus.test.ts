@@ -10,6 +10,7 @@ import { pool } from "../db/client.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { sansDates } from "../testing/sans-dates.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -135,7 +136,8 @@ describe("Contenus du projet — API", () => {
     const liste = await b.client.get(url), lue = await b.client.get(`${url}/${id}/planche`);
     expect(liste.body.contenus[0]).toMatchObject({ nom: "", refus: { motif: "texte-coordonnees" } });
     expect(lue.status).toBe(409);
-    for (const x of [liste.text, lue.text]) expect(x).not.toMatch(/Villa|33\.76|7\.12|objets/);
+    // Les dates de la réponse sont retirées : « 12:31:37.128Z » contient « 7.12 ».
+    for (const x of [liste.text, lue.text]) expect(sansDates(x)).not.toMatch(/Villa|33\.76|7\.12|objets/);
     expect((await a.client.get(url)).body.contenus[0].refus.objets).toEqual([{ genre: "planche", texte: "Villa …, -…" }]);
   });
 

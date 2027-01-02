@@ -176,7 +176,9 @@ Refaire l'étape 1 et conserver ce dump comme point de retour.
 3. Si l'ancienne version doit se connecter avec l'ancien compte : remettre l'ancienne `DATABASE_URL` (compte
    d'administration) ; pour la version nouvelle, `ALLOW_PRIVILEGED_DB_ROLE=1` lève le refus de démarrage — **réservé au
    retour arrière**, à retirer dès que possible.
-4. En dernier recours : restauration du dump de l'étape 1 (`scripts/restore.sh`), puis rejouer `init.sql` (droits D-7).
+4. En dernier recours : restauration du dump de l'étape 1 par `scripts/restore.sh`, qui reprend propriétaires et droits
+   D-7 et refuse de se dire terminé s'il en manque un, puis la migration (`docs/deploiement.md`). Ne pas rejouer
+   `init.sql` brut : sur une base migrée, il rétrécit des contraintes et s'arrête sur les fichiers GeoData (GEO-599).
 
 ## 12. Bascule future vers un fournisseur transactionnel (cible D-1)
 

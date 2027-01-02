@@ -7,8 +7,10 @@ import { MESSAGES_GDE as G, MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as T } from "./messages-terrain";
 import { versionDe } from "./NomsContexte";
 import { ReferencesTechniques } from "./ReferencesTechniques";
+import { MOTIFS_VUE } from "./messages-ombres";
+import { AXONOMETRIE_CONTOUR, motifVueContour, type VueEtude } from "./vues-resultat";
 import { disponibiliteGde, estSituationGde, registreGde, type MotifIndisponibiliteGde } from "./registre-gde";
-import { lireSituation } from "./situation-etude";
+import { motifSansReference, situationLue, type lireSituation } from "./situation-etude";
 
 interface SituationEtudeProps {
   selection: SelectionContexteStudio05 | null;
@@ -45,12 +47,8 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
     definirLecture(null);
     if (id === undefined || revision === undefined) return;
     const controleur = new AbortController();
-    void apiRequest<{ zones: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
-      .then(reponse => {
-        const zones = Array.isArray(reponse.zones) ? reponse.zones : [];
-        return { resultat: lireSituation(zones, { id, revision }),
-          limitee: reponse.tronque === true && !zones.some(zone => zone?.id === id) };
-      })
+    void apiRequest<{ zones?: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
+      .then(reponse => situationLue(reponse, { id, revision }))
       .catch(() => ({ resultat: { etat: "reference-indisponible" as const }, limitee: false }))
       .then(lu => {
         if (!controleur.signal.aborted) definirLecture({ id, revision, essai, ...lu });
@@ -66,10 +64,11 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
     plan: resultat?.etat === "prete" ? resultat.plan : null,
   });
 
-  let motif = capacite.etat === "indisponible" ? messagesMotifs[capacite.motif] : null;
-  if (vue === G.plan2d && (contexteIndisponible || resultat?.etat === "reference-indisponible")) {
-    motif = resultat && lecture?.limitee ? P.zoneHorsListe : P.referenceIndisponible;
-  } else if (vue === G.plan2d && reference && !resultat) {
+  const motifVue = motifVueContour(vue as VueEtude);
+  let motif = motifVue ? MOTIFS_VUE[motifVue] : capacite.etat === "indisponible" ? messagesMotifs[capacite.motif] : null;
+  if (!motifVue && (contexteIndisponible || resultat?.etat === "reference-indisponible")) {
+    motif = motifSansReference(resultat ? lecture : null);
+  } else if (!motifVue && reference && !resultat) {
     motif = T.chargement;
   }
 
@@ -77,22 +76,26 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
     <section aria-label={G.situation}>
       <h2>{G.situation}</h2>
       {motif && <p role="status">{motif}</p>}
-      {resultat?.etat === "reference-indisponible" && vue === G.plan2d && (
+      {resultat?.etat === "reference-indisponible" && !motifVue && (
         <button type="button" onClick={() => definirEssai(v => v + 1)}>{P.reessayer}</button>
       )}
       {resultat?.etat === "prete" && capacite.etat === "disponible" && (
         <figure className="as-situation-plan">
           <svg role="img" aria-label={resultat.nom} viewBox="0 0 220 246" width="220">
             <g data-zone={capacite.plan.definition.zoneId} data-revision={capacite.plan.definition.revision}
-              fillRule="evenodd" fill="currentColor" fillOpacity=".18" stroke="currentColor">
+              fillRule="evenodd" fill="currentColor" fillOpacity=".18" stroke="currentColor"
+              {...(vue === G.plan2d ? {} : { transform: AXONOMETRIE_CONTOUR })}>
               {capacite.plan.chemins.map((d, i) => <path key={i} d={d} />)}
             </g>
-            <path d="M10 225v5h50v-5" fill="none" stroke="currentColor" />
-            <text x="68" y="232" fontSize="12" fill="currentColor">{libelleDistance(capacite.plan.barreMetres)}</text>
+            {/* Vue de biais, la longueur d'un mètre dépend de sa direction : pas de barre d'échelle. */}
+            {vue === G.plan2d && <>
+              <path d="M10 225v5h50v-5" fill="none" stroke="currentColor" />
+              <text x="68" y="232" fontSize="12" fill="currentColor">{libelleDistance(capacite.plan.barreMetres)}</text>
+            </>}
           </svg>
           <figcaption>
             <span>{G.contour}</span>
-            <p>{G.echelleIndicative}</p>
+            {vue === G.plan2d && <p>{G.echelleIndicative}</p>}
             <p><span translate="no">{resultat.nom}</span>, <span>{versionDe(capacite.plan.definition.revision)}</span></p>
             <ReferencesTechniques titre={T.referencesTechniques} libelle={T.referencesTechniques}
               lignes={[{ cle: "zone", texte: `${capacite.plan.definition.zoneId} / ${capacite.plan.definition.revision}` }]} />
