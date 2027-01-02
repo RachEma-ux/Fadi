@@ -1,6 +1,6 @@
 /**
  * Recette « Gestes pendant une ouverture » de la Planche : l'écran tient encore le dessin de la Planche quittée. Un jalon,
- * une présentation, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
+ * une présentation, une image, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
  * de la Planche qui s'ouvre. Une session ouverte ou rejointe pendant un changement de Planche n'écrit rien dans l'autre.
  * Aucune erreur JavaScript. Captures dans OUT.
  *

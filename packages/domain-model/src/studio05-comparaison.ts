@@ -36,16 +36,52 @@ const choixContrainte = z.strictObject({
   definition: reference,
   controle: z.discriminatedUnion("type", [seuil, z.strictObject({ type: z.literal("documentaire") })]),
 });
+const PREFIXE_CLAUSE = "clause-reglement/1:";
+/** Longueur du motif d'un avis, écran et serveur. */
+export const MOTIF_AVIS_MAX = 500;
+/** Avis d'une personne sur une clause, pour une révision de la variante et un contenu exact de la clause. */
+const avisClause = z.strictObject({
+  scenario: reference, definition: reference, avis: z.enum(["respectee", "non_respectee"]),
+  motif: identifiant.max(MOTIF_AVIS_MAX),
+});
+export type AvisClause = z.infer<typeof avisClause>;
+/**
+ * Clause d'un règlement (format /3). `definition` de la contrainte porte la clause et l'empreinte de son contenu ; un avis
+ * donné pour une autre définition ou une autre révision de la variante reste déclaré, mais ne vaut plus.
+ */
+const controleClause = z.strictObject({
+  type: z.literal("clause"), couche: identifiant.max(128), version: identifiant.max(128), code: identifiant.max(200), date: z.iso.date(),
+  avis: z.array(avisClause).max(3).refine(liste => uniques(liste, a => a.scenario.id)),
+});
+export type ControleClause = z.infer<typeof controleClause>;
+const choixContrainteOuClause = choixContrainte.extend({
+  controle: z.discriminatedUnion("type", [seuil, z.strictObject({ type: z.literal("documentaire") }), controleClause]),
+}).refine(({ definition, controle }) => controle.type !== "clause" || definition.id === idClause(controle), { path: ["definition"] });
+/** Une clause est désignée par sa couche, qui fixe sa version, et par son code dans cette couche. */
+export function idClause({ couche, code }: Pick<ControleClause, "couche" | "code">): string {
+  return PREFIXE_CLAUSE + JSON.stringify([couche, code]);
+}
+/** Couche de la clause que désigne une définition, ou `null` si elle désigne autre chose. */
+export function coucheDeClause({ id }: RevisionEtude): string | null {
+  if (!id.startsWith(PREFIXE_CLAUSE)) return null;
+  try {
+    const lue = z.tuple([identifiant, identifiant]).safeParse(JSON.parse(id.slice(PREFIXE_CLAUSE.length)));
+    return lue.success ? lue.data[0] : null;
+  } catch {
+    return null;
+  }
+}
 const poids = z.strictObject({ critereId: identifiant, points });
 const choixProfil = z.strictObject({
   id: identifiant,
   poids: z.array(poids).refine(liste => uniques(liste, p => p.critereId)),
 });
 
+const profilsChoisis = z.array(choixProfil).max(2).refine(liste => uniques(liste, p => p.id));
 const variantesChoisies = z.array(choixVariante).max(3).refine(liste => uniques(liste, v => cleReference(v.scenario)));
 const controlesEtProfils = {
   contraintes: z.array(choixContrainte).refine(liste => uniques(liste, c => c.id)),
-  profils: z.array(choixProfil).max(2).refine(liste => uniques(liste, p => p.id)),
+  profils: profilsChoisis,
 };
 
 /**
@@ -57,7 +93,8 @@ export const CONTRAINTES_MAX = 20;
 
 /**
  * Seuls ces paramètres et références peuvent entrer depuis l'interface. Le format /1 reste lu et réécrit tel quel :
- * une révision scellée avant les intitulés n'est jamais convertie.
+ * une révision scellée avant les intitulés n'est jamais convertie. Le format /3 est /2 avec des clauses de règlement ; il
+ * n'est écrit que pour elles.
  */
 export const IntentionComparaisonSchema = z.discriminatedUnion("format", [
   z.strictObject({
@@ -72,6 +109,13 @@ export const IntentionComparaisonSchema = z.discriminatedUnion("format", [
     criteres: z.array(choixCritereNomme).refine(liste => uniques(liste, c => c.id)),
     ...controlesEtProfils,
   }),
+  z.strictObject({
+    format: z.literal("studio.comparison-intent/3"),
+    variantes: variantesChoisies,
+    criteres: z.array(choixCritereNomme).refine(liste => uniques(liste, c => c.id)),
+    contraintes: z.array(choixContrainteOuClause).refine(liste => uniques(liste, c => c.id)),
+    profils: profilsChoisis,
+  }),
 ]).refine(intention => {
   const criteres = new Set(intention.criteres.map(c => c.id));
   return intention.profils.every(profil => profil.poids.every(p => criteres.has(p.critereId)));
@@ -84,6 +128,8 @@ const motifsPreuve = [
   "donnee_non_qualifiee", "preuve_inapplicabilite_absente",
 ] as const;
 const motifPreuve = z.enum(motifsPreuve);
+/** Une clause lue ne vaut qu'avec l'avis d'une personne, donné pour ce contenu et cette révision de la variante. */
+const motifsClause = ["avis_absent", "avis_a_revoir", "contact_indistinct", "clause_hors_validite", "clause_remplacee"] as const;
 const nonEvaluee = { etat: z.literal("non_evaluee"), motif: motifPreuve };
 const assise = z.strictObject({
   perimetre: reference,
@@ -121,10 +167,16 @@ const preuveControle = { preuve, portee: reference };
 /** `exacte` : valeur que la géométrie établit sans erreur d'arrondi, quand l'autorité peut la prouver. */
 const quantiteControlee = { ...quantitePrecise, exacte: nombre.optional() };
 const etatControle = z.enum(["satisfaite", "echouee", "sans_objet"]);
+/** Avis tel que le serveur le garde : l'auteur, l'instant du premier enregistrement et la version de la clause. */
+const avisSigne = avisClause.extend({
+  auteur: identifiant, nom: identifiant.nullable(), le: z.iso.datetime(), version: identifiant,
+});
+export type AvisSigne = z.infer<typeof avisSigne>;
+const avecAvis = { avis: avisSigne.optional() };
 const preuveContrainte = z.discriminatedUnion("etat", [
   z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: z.literal("mesuree") }),
-  z.strictObject({ ...identiteContrainte, ...preuveControle, etat: etatControle }),
-  z.strictObject({ ...identiteContrainte, ...nonEvaluee }),
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...avecAvis, etat: etatControle }),
+  z.strictObject({ ...identiteContrainte, ...avecAvis, etat: z.literal("non_evaluee"), motif: z.enum([...motifsPreuve, ...motifsClause]) }),
 ]);
 const preuveVariante = z.discriminatedUnion("etat", [
   choixVariante.extend({
@@ -147,7 +199,7 @@ const motifCritere = z.enum(motifsCritere);
 const motifVariante = z.enum([...motifsPreuve, "contrainte_echouee", "contrainte_non_evaluee"]);
 const motifProfil = z.enum(["aucun_critere_declare", "poids_absent", "total_nul", "variantes_insuffisantes"]);
 const motifScore = z.enum([...motifVariante.options, ...motifProfil.options, "critere_non_evalue"]);
-const motifControle = z.enum([...motifsPreuve, "unite_incompatible", "controle_incompatible", "seuil_indistinct"]);
+const motifControle = z.enum([...motifsPreuve, ...motifsClause, "unite_incompatible", "controle_incompatible", "seuil_indistinct"]);
 
 const critereEvalue = z.union([
   z.strictObject({ ...identiteCritere, ...preuveMesure, etat: z.literal("evaluee"), normalisee: fraction })
@@ -159,11 +211,11 @@ const critereEvalue = z.union([
     .refine(sourcesCouvertes, { path: ["base", "sources"] }),
 ]);
 const contrainteEvaluee = z.union([
-  z.strictObject({ ...identiteContrainte, ...preuveControle, etat: etatControle }),
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...avecAvis, etat: etatControle }),
   z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: etatControle }),
   // La mesure reste lisible quand sa précision ne permet pas de trancher.
   z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: z.literal("non_evaluee"), motif: z.literal("seuil_indistinct") }),
-  z.strictObject({ ...identiteContrainte, etat: z.literal("non_evaluee"), motif: motifControle }),
+  z.strictObject({ ...identiteContrainte, ...avecAvis, etat: z.literal("non_evaluee"), motif: motifControle }),
 ]);
 const axesVariante = {
   titre: identifiant.optional(), criteres: z.array(critereEvalue), contraintes: z.array(contrainteEvaluee),
@@ -210,7 +262,7 @@ export const ComparaisonEvalueeSchema = z.strictObject({
 });
 export type ComparaisonEvaluee = z.infer<typeof ComparaisonEvalueeSchema>;
 
-type ChoixContrainte = z.infer<typeof choixContrainte>;
+type ChoixContrainte = z.infer<typeof choixContrainteOuClause>;
 type ChoixCritere = z.infer<typeof choixCritereNomme>;
 type ChoixCritereDefini = ChoixCritere & { definition: RevisionEtude };
 type CritereEvalue = z.infer<typeof critereEvalue>;
@@ -323,6 +375,12 @@ function evaluerContrainte(choix: ChoixContrainte, source?: PreuveContrainteComp
   if (source.etat === "non_evaluee" || source.etat === "sans_objet") return source;
   if (choix.controle.type === "documentaire") {
     return source.etat === "mesuree" ? { ...identite, motif: "controle_incompatible" } : source;
+  }
+  if (choix.controle.type === "clause") {
+    // Une clause ne se tranche que par l'avis motivé d'une personne, jamais par une mesure.
+    return source.etat === "mesuree" || !source.avis || !memeRevision(source.avis.definition, choix.definition)
+      || (source.avis.avis === "respectee") !== (source.etat === "satisfaite")
+      ? { ...identite, motif: "controle_incompatible" } : source;
   }
   if (source.etat !== "mesuree") return { ...identite, motif: "controle_incompatible" };
   if (source.unite !== choix.controle.unite) return { ...identite, motif: "unite_incompatible" };

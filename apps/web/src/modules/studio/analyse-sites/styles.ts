@@ -11,6 +11,7 @@ import "./scenarios.css";
 import "./apercu-variantes.css";
 import "./contraintes-dures.css";
 import "./variantes-etude.css";
+import "./dessiner-variante.css";
 import "./comparer-etude.css";
 import "./presenter-etude.css";
 import "./aide-etude.css";

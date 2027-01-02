@@ -15,7 +15,7 @@ const comparaisonLue = z.union([sceau, occultee]).optional();
 const motifContexte = z.enum(["zone_modifiee", "zone_indisponible", "site_modifie"]);
 const cible = z.object({ id: z.string().regex(/^[1-9]\d{0,17}$/), revision: z.int().positive().max(2147483647) });
 const reponseRevision = cible.extend({ comparaison: z.unknown().optional(), contexteIndisponible: z.boolean().optional(),
-  motifContexte: motifContexte.optional().catch(undefined) });
+  motifContexte: motifContexte.optional().catch(undefined), reglementsRemplaces: z.array(z.string()).optional() });
 const API_ETUDES = "/studio05/api/studies";
 
 export type SceauComparaisonClient = z.infer<typeof sceau>;
@@ -25,7 +25,8 @@ export type EtatLectureComparaison =
   | { etat: "absente" }
   | { etat: "chargement" }
   | { etat: "erreur" }
-  | { etat: "scellee"; sceau: SceauComparaisonClient }
+  /** `reglementsRemplaces` : contraintes dont le règlement a une version plus récente que celle du sceau. */
+  | { etat: "scellee"; sceau: SceauComparaisonClient; reglementsRemplaces: readonly string[] }
   | { etat: "occultee"; motif: "droit_indisponible" | MotifContexte };
 /** Ce qui a changé dans le contexte de la révision, quand le serveur le sait. */
 export type MotifContexte = z.infer<typeof motifContexte>;
@@ -72,7 +73,7 @@ export async function lireComparaisonRevision(revisionLiee: CibleComparaison, si
 
   const comparaison = lireComparaisonServeur(reponse.comparaison, reponse.contexteIndisponible);
   if (comparaison === undefined) return { etat: "absente" };
-  if ("format" in comparaison) return { etat: "scellee", sceau: comparaison };
+  if ("format" in comparaison) return { etat: "scellee", sceau: comparaison, reglementsRemplaces: reponse.reglementsRemplaces ?? [] };
   return { etat: "occultee", motif: (reponse.contexteIndisponible && reponse.motifContexte) || comparaison.motif };
 }
 

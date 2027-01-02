@@ -7,8 +7,9 @@ import { PASTILLE_ABSENTE } from "./pastille-absente";
 import { ChevronPli } from "./ChevronPli";
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode, useRef } from "react";
 import { type EntreeLegende, type ReglageClasses, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord, libelleNonEvalue, type DessinCouche, type StyleEnregistre } from "@parcours/geodata-model";
+import { suivreCredits, useBasculeLegende } from "./BasculeLegende";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
 import { nombreEntrees, type legendesEffectives } from "../etat/legende-effective";
 import type { PasClassement } from "../classement-ops";
@@ -620,8 +621,14 @@ export function FicheValeur(p: { titre: string; etat: "chargement" | "erreur" | 
  * d'entités), valeur absente en gris (jamais zéro), source de la couche et son statut provisoire le cas échéant.
  */
 export function LegendeIndicateur(p: { colorations: ReadonlyMap<string, ColorationLegende>; couches: ReadonlyMap<string, CoucheRecue>; /** Panneau Données ouvert à gauche (bureau). */ decalee?: boolean }) {
+  const titres = [...p.colorations.values()].map((c) => c.indicateur.titre);
+  const bascule = useBasculeLegende(<span translate="no">{titres[0]}{titres.length > 1 ? ` (+${titres.length - 1})` : ""}</span>);
+  const boite = useRef<HTMLElement>(null);
+  useEffect(() => (boite.current?.parentElement ? suivreCredits(boite.current.parentElement) : undefined), []);
   return (
-    <section className={`gd-legende-indicateur${p.decalee ? " gd-legende-decalee" : ""}`} aria-label="Légende de l'indicateur" data-gd-legende-indicateur>
+    <section ref={boite} className={`gd-legende-indicateur${p.decalee ? " gd-legende-decalee" : ""}${bascule.classe}`} aria-label="Légende de l'indicateur" data-gd-legende-indicateur>
+      {bascule.bouton}
+      <div id={bascule.corps} className="gd-legende-corps">
       {[...p.colorations].map(([id, c]) => {
         const couche = p.couches.get(id);
         return (
@@ -630,6 +637,7 @@ export function LegendeIndicateur(p: { colorations: ReadonlyMap<string, Colorati
           </div>
         );
       })}
+      </div>
     </section>
   );
 }

@@ -485,6 +485,7 @@ export function Import(p: { onCoucheImportee(coucheId: string): void }) {
   return (
     <div data-gd-import>
       <p>Import personnel : fichier GeoJSON en WGS 84 (longitude puis latitude), 5 Mo, 5 000 objets et 200 000 sommets au plus. Un fichier projeté ou dans un autre système est refusé, jamais converti à l'aveugle.</p>
+      <p className="gd-discret"><span>Pour dire la précision de chaque objet, donnez-lui la propriété</span>{" "}<code translate="no">precision_position</code>{" ("}<span translate="no">exacte, adresse, programme, commune</span>{")."}</p>
       <label className="gd-champ"><span className="gd-case"><IconeTabler nom="file-upload" />Fichier GeoJSON</span><input ref={fichier} type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={envoi} onChange={(e) => { const f = e.target.files?.[0]; if (f) void deposer(f); e.target.value = ""; }} data-gd-fichier /></label>
       {envoi && <p role="status">{courant ? "Traitement de la demande…" : "Réception et validation du fichier…"}</p>}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
