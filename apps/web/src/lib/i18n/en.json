@@ -27733,7 +27733,7 @@
   "Aucune hauteur saisie.": "No height entered.",
   "Cette hauteur ne se lit pas comme un nombre.": "This height cannot be read as a number.",
   "L’œil ne descend pas sous le point le plus bas du diagramme.": "The eye cannot go below the lowest point of the diagram.",
-  "La hauteur de l’œil est limitée à 10 000 m.": "Eye height is limited to 10202F000 m.",
+  "La hauteur de l’œil est limitée à 10 000 m.": "Eye height is limited to 10,000 m.",
   "La vue garde la hauteur de": "The view keeps the height of",
   "Le diagramme est plat et l’œil est à son niveau : il se réduit à un trait. Saisissez une hauteur.": "The diagram is flat and the eye is level with it, so it shrinks to a line. Enter a height.",
   "œil à": "eye at",
