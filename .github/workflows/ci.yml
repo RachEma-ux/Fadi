@@ -3356,13 +3356,13 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-rapport-pdf.mjs 2>&1 | tee -a e2e.log
-      # E55 : jeux de population FICTIFS écrits en base (lib-population-fictive.mjs) ; base jetable exigée (E2E_HORS). Dernière de
-      # sa tranche : sa commune fictive reste en base et rendrait disponible la famille Population du catalogue.
       - name: Recette des cibles du doigt sur tablette (FA-095) — boutons de la carte GeoData et lignes de niveaux de la Planche à 44 px au moins, debout et couchée, 40 px gardés à la souris (apps/web/e2e/tablette-cibles.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/tablette-cibles node apps/web/e2e/tablette-cibles.mjs 2>&1 | tee -a e2e.log
+      # E55 : jeux de population FICTIFS écrits en base (lib-population-fictive.mjs) ; base jetable exigée (E2E_HORS). Dernière de
+      # sa tranche : sa commune fictive reste en base et rendrait disponible la famille Population du catalogue.
       - name: Recette GeoData E55 sur base jetable uniquement — vue Population de l'onglet Source et reprise dans l'étude économique sur clic, français et anglais, 390 et 1 280 px (apps/web/e2e/geodata-population.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
         run: |
