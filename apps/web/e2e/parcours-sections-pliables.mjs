@@ -16,6 +16,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sections-pliables";
@@ -54,7 +55,7 @@ const TEXTES = {
 /** Mots français courants : un texte d'interface qui en contient n'est pas traduit. */
 const FRANCAIS = /[éèêàùçœ]|\b(le|la|les|des|du|une|un|et|ou|est|dans|pour|avec|sans|sur|aucune?|cette?|rubriques?|renseignée?s?|commentaires?|étape)\b/i;
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }));
 
 async function passage(largeur, langue) {
   const nom = `${largeur} ${langue}`, t = TEXTES[langue];

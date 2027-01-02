@@ -1,6 +1,7 @@
 // Parcours dans la véritable enveloppe React, avec services HTTP de recette isolés.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -15,9 +16,9 @@ const chargerModele = async () => {
   });
   return import("data:text/javascript;base64," + Buffer.from(sortie.text).toString("base64"));
 };
-const browser = await chromium.launch({
+const browser = interceptionStable(await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
-});
+}));
 try {
   const page = await browser.newPage({ hasTouch: true });
   const projets = [];

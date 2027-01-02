@@ -19,6 +19,7 @@ import { chromium } from "playwright";
 import { appelant, etudeDeSitePubliee } from "./lib-envoi-mesures.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { partagerEnBase } from "./lib-partage-sql.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio05-remises";
@@ -44,7 +45,7 @@ const TEXTES = {
 
 const sql = new pg.Client({ connectionString: BASE_DE_DONNEES });
 await sql.connect();
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }));
 
 async function jouer(langue, largeur) {
   const T = TEXTES[langue];

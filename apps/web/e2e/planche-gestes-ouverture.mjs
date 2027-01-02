@@ -11,6 +11,7 @@ import { chromium } from "playwright";
 import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-gestes-ouverture";
@@ -22,7 +23,7 @@ const check = (nom, ok, detail = "") => {
 };
 const ATTENTE = "s'ouvre encore. Recommencez dans un instant.";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const erreurs = [];
 /** Une personne connectée, avec les gestes de la Planche dont la recette a besoin. */
 const ouvrir = async (nom) => {

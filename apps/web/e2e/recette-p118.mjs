@@ -21,6 +21,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const DEPOT = resolve(new URL("../../..", import.meta.url).pathname);
@@ -54,7 +55,7 @@ const ATTENDU_SYNTHETIQUE = [[0.10, 0.10], [0.11, 0.10], [0.11, 0.11], [0.10, 0.
 if (prive && dansDepot(OUT)) { console.error("OUT doit être hors du dépôt : le rapport et les captures d'un site privé ne sont jamais versionnés."); process.exit(2); }
 const rayons = Object.fromEntries((process.env.P118_RAYONS ?? "").split(",").map((x) => x.split("=").map((y) => y.trim())).filter(([k, v]) => k && v));
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const page = await (await navigateur.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
