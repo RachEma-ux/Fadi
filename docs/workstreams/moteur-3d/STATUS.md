@@ -1,6 +1,12 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
+
+## Export SVG du diagramme : contrôle par un essai sur base (02.01.2027)
+
+- **Implémenté, en PR, non fusionné** : la recette HTTP du lot 15, que rien ne lançait, est remplacée par l'essai sur base
+  `geodata-export-svg.test.ts` ; [fiche du raccordement](LOT15-RACCORDEMENT-SVG.md) et `HANDOFF.md` mis à jour. Aucun changement du moteur 3D.
+- **Non vérifié localement** : cet essai demande une base DB-3, il est joué par la CI.
 
 ## Ombres d'un lien de consultation · EXT-287 (01.01.2027)
 

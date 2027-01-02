@@ -1,6 +1,11 @@
 # Gestion des comptes (Users Management) — Reprise de session
 
-Mis à jour : 2026-10-24 (UTC).
+Mis à jour : 2027-01-02 (UTC).
+
+## Retour arrière par la restauration (02.01.2027)
+
+- **Implémenté, en PR, non fusionné** : le [guide d'exploitation](RUNBOOK.md) renvoie, en dernier recours, à `scripts/restore.sh` puis à la
+  migration, et ne demande plus de rejouer `init.sql` (GEO-599). Aucune autre action en attente sur ce point.
 
 ## Point de reprise
 
