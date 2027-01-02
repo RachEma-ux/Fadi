@@ -127,12 +127,12 @@ async function measure(label, fn) {
  * Parcelle est le document du prototype, conservé tel quel. Aucune
  * violation critique ni sérieuse n'est tolérée ; les autres sont listées.
  */
-async function axeCheck(target, label) {
+async function axeCheck(target, label, zone = null) {
   await target.addScriptTag({ path: AXE_SCRIPT });
-  const violations = await target.evaluate(async () => {
-    const r = await window.axe.run(document, { iframes: false, runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
+  const violations = await target.evaluate(async (zone) => {
+    const r = await window.axe.run(zone ?? document, { iframes: false, runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
     return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ") }));
-  });
+  }, zone);
   const blocking = violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   const describe = (v) => `${v.impact} ${v.id} ×${v.nodes} (${v.sample})`;
   check(`accessibilité · ${label} : aucune violation critique ou sérieuse`, blocking.length === 0, violations.map(describe).join(" ; "));
@@ -1771,6 +1771,8 @@ for (const [width, height, device] of viewports) {
     await (cadre ? page.frameLocator(cadre) : page).locator(ready).first().waitFor({ state: "attached", timeout: 30000 });
     await page.waitForTimeout(400);
     await axeCheck(page, `${name} (${device})`);
+    // L'audit de la page n'entre pas dans l'iframe : le panneau, qui s'y trouve, a le sien.
+    if (cadre) await axeCheck(await (await page.$(cadre)).contentFrame(), `${name}, panneau dans l'outil (${device})`, ready.split(" ")[0]);
   }
 }
 // Pages publiques (hors session) : connexion et inscription.
