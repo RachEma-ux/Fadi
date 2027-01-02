@@ -186,7 +186,19 @@ async function scenario(langue, mobile) {
     }
     return texte;
   };
+  // Sans carte graphique, la page demande ses images bien plus vite qu'elles ne se dessinent, et une capture attend toute la
+  // file. Lire un pixel rend la main quand les images déjà demandées sont dessinées : la capture garde son délai pour elle.
+  const carteDessinee = async () => {
+    let garde;
+    const trop = new Promise((_, non) => { garde = setTimeout(() => non(new Error("Carte toujours pas dessinée après 60 s")), 60_000); });
+    const lecture = moteur.locator("canvas.maplibregl-canvas").first().evaluate(c => {
+      const g = c.getContext("webgl2") ?? c.getContext("webgl");
+      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4));
+    });
+    try { await Promise.race([lecture, trop]); } finally { clearTimeout(garde); }
+  };
   const capture = async nom => {
+    await carteDessinee();
     const fichier = cas + "-" + nom + ".png";
     await page.screenshot({ path: join(sortie, fichier), animations: "disabled" });
     r.captures.push(fichier);

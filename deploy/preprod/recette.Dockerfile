@@ -8,7 +8,10 @@
 ARG APP_IMAGE=fadi-preprod-app:inconnu
 FROM ${APP_IMAGE} AS app
 
-FROM mcr.microsoft.com/playwright:v1.56.0-noble
+# À changer avec le numéro de playwright dans apps/web/package.json : un autre numéro ne trouve pas son navigateur.
+FROM mcr.microsoft.com/playwright:v1.65.2-noble
+# Cette image apporte Node 26 : celui de l'application (Node 22, comme la CI) passe devant.
+COPY --from=app /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-client-16 \
  && rm -rf /var/lib/apt/lists/*
