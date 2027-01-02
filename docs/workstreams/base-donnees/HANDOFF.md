@@ -1,6 +1,11 @@
 # Base de données : fiabilité et performance — Reprise de session
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
+
+## Saisies gardées pendant la session (02.01.2027)
+
+- **Implémenté, en PR, non fusionné** : les saisies en cours restent d'un écran à l'autre tant que la session dure, et la déconnexion voulue
+  prévient avant de les effacer ([plan](PLAN.md)). Essais et recettes du lot joués en local ; DB-3 et recettes de bout en bout : CI.
 
 ## Point de reprise
 
