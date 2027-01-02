@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { demandeDesReliefs } from "./lib-lecture-position.mjs";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-qualification");
@@ -39,9 +40,10 @@ async function run(lang, mobile) {
         if (url === base && req.isNavigationRequest() && req.method() === "GET")
             return route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>#app{width:min(100%,1347.826px);margin:0 auto}#app>main{height:100dvh}</style></head><body><div id="app"></div></body></html>' });
         const suffixe = url.startsWith(origineAPI) ? url.slice(origineAPI.length) : url;
+        // Le mode Profil lit les reliefs publiés : cette recette n'en publie aucun. La zone part dans le corps d'un POST ;
+        // c'est une lecture, elle ne compte pas comme une écriture.
+        if (demandeDesReliefs(req) && /^MN[TS]$/.test(req.postDataJSON()?.produit)) return route.fulfill({ json: { jeux: [] } });
         r.requetes.push(req.method() + " " + suffixe);
-        // Le mode Profil lit les reliefs publiés : cette recette n'en publie aucun.
-        if (req.method() === "GET" && /^terrain\/jeux\?produit=(MNT|MNS)$/.test(suffixe)) return route.fulfill({ json: { jeux: [] } });
         if (!Object.hasOwn(fixtures, suffixe) || req.method() !== "GET") {
             r.erreurs.push(["Requête inattendue", req.method() + " " + url]);
             return route.abort();

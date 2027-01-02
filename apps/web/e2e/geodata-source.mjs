@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { preparerSourceAxes } from "./lib-geodata-source-axes.mjs";
+import { demandeDesReliefs } from "./lib-lecture-position.mjs";
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source");
@@ -94,7 +95,8 @@ async function installerBanc(contexte, rapport, fixture) {
     if (url.origin !== origine && /^https?:$/.test(url.protocol)) {
       rapport.sorties.push({ origine: url.origin, chemin: url.pathname, phase: rapport.phase });
     }
-    if (url.pathname.startsWith("/geodata/api/")) {
+    // La demande des reliefs est une lecture en POST : elle n'entre pas au relevé des écritures.
+    if (url.pathname.startsWith("/geodata/api/") && !demandeDesReliefs(requete)) {
       rapport.requetes.push({
         methode: requete.method(), chemin: url.pathname, params: Object.fromEntries(url.searchParams),
       });
@@ -120,7 +122,7 @@ async function installerBanc(contexte, rapport, fixture) {
         });
         if (reponse) return route.fulfill(reponse);
       }
-      if (methode === "GET") {
+      if (methode === "GET" || demandeDesReliefs(req)) {
         if (req.isNavigationRequest() && ["/geodata", "/geodata/source"].includes(chemin)) {
           return route.fulfill({ contentType: "text/html; charset=utf-8", body: html });
         }
