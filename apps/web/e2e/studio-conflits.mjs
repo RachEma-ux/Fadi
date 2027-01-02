@@ -23,6 +23,7 @@ import { chromium } from "playwright";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { randomUUID } from "node:crypto";
 import { inscrire } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -31,7 +32,7 @@ function check(nom, ok, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail && !ok ? ` — ${detail}` : ""}`);
   if (!ok) echecs++;
 }
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const identifiants = (nom) => ({ email: `studio-conflits-${nom}-${Date.now()}-${randomUUID().slice(0, 8)}@example.com`, password: `studio-conflits-${randomUUID()}` });
 
 /** Session d'un compte : navigateur isolé, appels API avec ses propres cookies. */

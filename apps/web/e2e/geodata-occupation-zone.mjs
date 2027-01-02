@@ -11,6 +11,7 @@ import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { publierOccupationFictive, retirerOccupationFictive } from "./lib-occupation-fictive.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
@@ -20,7 +21,7 @@ const serveur = await createServer({
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-gde-catalogue-hote.tsx"] },
 });
 serveur.httpServer.keepAliveTimeout = 0;
-const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined });
+const browser = interceptionStable(await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined }));
 try {
   const page = await browser.newPage();
   const compte = { email: `e17-${randomUUID()}@example.com`, password: "gd-e17-" + randomUUID() };

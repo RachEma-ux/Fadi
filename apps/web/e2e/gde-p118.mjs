@@ -31,6 +31,7 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { deplierSection } from "./lib-gde-sections.mjs";
 import { visiterP118 } from "./lib-p118-planche.mjs";
 import { recuperer } from "../../../scripts/geodata/donnees-lourdes.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 await recuperer(); // Données lourdes hors du suivi Git (X-343) : la recette relit les octets livrés.
 
@@ -61,13 +62,19 @@ const rapport = {
 };
 const consigner = (lot, etat, preuves = {}) => {
   rapport.lots.push({ lot, etat, preuves, accepte: null, deploye: null });
-  console.log(`${etat === "verifie" ? "✓" : etat === "echec" ? "✗" : "·"} ${lot} : ${etat}`);
+  console.log(`${etat === "verifie" ? "✓" : etat === "echec" ? "✗" : "·"} ${lot} : ${etat}${preuves.erreur ? ` (${preuves.erreur})` : ""}`);
 };
+/** Motif public d'un échec : première ligne du message, élément attendu et ligne de la recette, sans nombre décimal (aucune position recopiée). */
+function motifEchec(e) {
+  const texte = String(e?.message ?? e).replace(/\x1b\[\d+m/g, "");
+  const attendu = /waiting for (?!navigation|event).*/.exec(texte)?.[0], ligne = /gde-p118\.mjs:\d+/.exec(String(e?.stack ?? ""))?.[0];
+  return [texte.split("\n")[0], attendu, ligne].filter(Boolean).join(" · ").replace(/-?\d+[.,]\d+/g, "…").slice(0, 400);
+}
 async function lot(nom, fn) {
   let preuves;
-  // Le rapport est public : seule la première ligne du message d'échec, sans nombre décimal (aucune position recopiée).
+  // Le rapport et le journal sont publics : voir `motifEchec`.
   try { preuves = await fn(); } catch (e) {
-    consigner(nom, "echec", { erreur: String(e?.message ?? e).split("\n")[0].replace(/-?\d+\.\d+/g, "…").slice(0, 300) });
+    consigner(nom, "echec", { erreur: motifEchec(e) });
     return;
   }
   // GDE-L13b : ce qui n'a pas pu être prouvé sur ce jeu est nommé ; le lot est « partiel », jamais compté vérifié.
@@ -139,8 +146,8 @@ const timelinePresente = existsSync(join(RACINE, "packages/geodata-model/src/tim
 
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 try {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   const pagePrincipale = page;
@@ -651,8 +658,8 @@ try {
     assert.equal(objetsDe(await vue3D(nouveaux[0])).length, objets3D.length, "brouillon du catalogue : mêmes surfaces en 3D");
     assert.ok(famille, "famille du catalogue nommée");
 
-    const sansWebGl = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
-      args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-3d-apis"] });
+    const sansWebGl = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
+      args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-3d-apis"] }));
     try {
       await ailleurs(sansWebGl, { viewport: { width: 1280, height: 900 } }, async (autre) => {
         await sansWebGl2(await rouvrir(NOM_ANALYTIQUE, autre));

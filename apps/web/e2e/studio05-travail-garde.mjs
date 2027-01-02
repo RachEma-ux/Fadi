@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const CAPTURES = process.env.CAPTURES ?? process.env.OUT ?? "";
@@ -45,7 +46,7 @@ const copies = (page) => page.evaluate(() => new Promise((ok, ko) => {
 /** L'écran sait sa copie écrite : quitter la page ne demanderait rien. */
 const sansPerte = (page) => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 try {
   for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) {
     let t = TEXTES[langue];
@@ -182,7 +183,10 @@ try {
     }, idY);
     assert.equal(creee.statut, 201, JSON.stringify(creee.corps));
     const idX = creee.corps.id;
-    const parAdresse = (id) => page.goto(`${CADRER}&etude=${id}`);
+    // La copie se lit sur l'appareil un instant avant que l'écran la sache écrite : partir dans cet intervalle demande
+    // confirmation, à raison. Rien n'étant à perdre ici, chaque départ attend que l'écran le sache.
+    const copieConfirmee = () => devient(() => sansPerte(page), true, "l'écran sait sa copie écrite");
+    const parAdresse = async (id) => { await copieConfirmee(); await page.goto(`${CADRER}&etude=${id}`); };
     const textes = async () => Object.fromEntries(((await copies(page))[0] ?? []).map((c) => [c.etude, c.formulaire.question]));
     await parAdresse(idX);
     await devient(async () => (await valeurs())[0], "Étude X", "l'adresse ouvre l'étude qu'elle nomme");
@@ -212,6 +216,7 @@ try {
     assert.deepEqual(questions, [], "rien n'était perdu, rien n'est demandé");
 
     // 6. Se déconnecter depuis un autre écran : prévenu, puis tout part.
+    await copieConfirmee();
     await page.goto(`${BASE}/parametres`);
     await page.locator("button").filter({ hasText: langue === "fr" ? "Se déconnecter" : "Sign out" }).filter({ visible: true }).first().click();
     await page.waitForURL(/\/connexion/);
