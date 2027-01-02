@@ -1,98 +1,100 @@
 /* Vue d'une scène solaire : les mêmes traits dans les neuf vues. */
-.analyse-sites .as-scene {
+.analyse-sites .as-vue-soleil {
   --as-obstacle: #8aa3a8;
   margin: 0;
   border: 1px solid var(--line);
 }
 
-.analyse-sites .as-scene svg {
+.analyse-sites .as-vue-soleil svg {
   display: block;
   width: 100%;
+  background: #1c1c1c;
   max-height: min(56vh, 30rem);
 }
 
-.analyse-sites .as-scene :is(polyline, polygon, circle) {
+.analyse-sites .as-vue-soleil :is(polyline, polygon, circle) {
   fill: none;
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
 
-.analyse-sites .as-scene .as-trait-sol {
+.analyse-sites .as-vue-soleil .as-trait-sol {
   fill: rgba(255, 255, 255, .03);
   stroke: var(--line);
 }
 
-.analyse-sites .as-scene .as-trait-ombre {
+.analyse-sites .as-vue-soleil .as-trait-ombre {
   fill: #000;
   fill-opacity: .6;
   stroke: #aebfb8;
 }
 
-.analyse-sites .as-scene :is(.as-trait-mur, .as-trait-toit) {
+.analyse-sites .as-vue-soleil :is(.as-trait-mur, .as-trait-toit) {
   fill: #2c4950;
   stroke: var(--as-obstacle);
 }
 
-.analyse-sites .as-scene .as-trait-toit {
+.analyse-sites .as-vue-soleil .as-trait-toit {
   fill: #4b6469;
 }
 
-.analyse-sites .as-scene .as-trait-transparent {
+.analyse-sites .as-vue-soleil .as-trait-transparent {
   fill: var(--as-obstacle);
   fill-opacity: .1;
   stroke: var(--as-obstacle);
 }
 
-.analyse-sites .as-scene .as-trait-coupe {
+.analyse-sites .as-vue-soleil .as-trait-coupe {
   fill: var(--as-obstacle);
   stroke: #e9ebe6;
   stroke-width: 2.5;
 }
 
-.analyse-sites .as-scene .as-trait-course {
+.analyse-sites .as-vue-soleil .as-trait-course {
   stroke: var(--acc);
   stroke-width: 2.5;
 }
 
-.analyse-sites .as-scene .as-trait-cachee {
+.analyse-sites .as-vue-soleil .as-trait-cachee {
   stroke: #9e9e9e;
   stroke-dasharray: 4 5;
 }
 
-.analyse-sites .as-scene .as-trait-rayon {
+.analyse-sites .as-vue-soleil .as-trait-rayon {
   stroke: #e3a23a;
   stroke-dasharray: 2 4;
 }
 
-.analyse-sites .as-scene :is(.as-trait-guide, .as-trait-horizon) {
+.analyse-sites .as-vue-soleil :is(.as-trait-guide, .as-trait-horizon) {
   stroke: #6b7672;
   stroke-dasharray: 2 4;
 }
 
-.analyse-sites .as-scene .as-trait-horizon {
+.analyse-sites .as-vue-soleil .as-trait-horizon {
   stroke-dasharray: none;
 }
 
-.analyse-sites .as-scene .as-trait-recepteur {
+.analyse-sites .as-vue-soleil .as-trait-recepteur {
   fill: #e9ebe6;
   stroke: #161616;
 }
 
-.analyse-sites .as-scene .as-trait-soleil {
+.analyse-sites .as-vue-soleil .as-trait-soleil {
   fill: #e3a23a;
   stroke: #161616;
 }
 
-.analyse-sites .as-scene figcaption {
+.analyse-sites .as-vue-soleil figcaption {
   display: grid;
   gap: .5rem;
   padding: .75rem;
   border-top: 1px solid var(--line);
   font-size: 13px;
+  color: #aebfb8;
 }
 
-.analyse-sites .as-scene figcaption p {
+.analyse-sites .as-vue-soleil figcaption p {
   margin: 0;
 }
 
