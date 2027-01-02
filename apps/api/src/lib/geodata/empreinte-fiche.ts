@@ -8,6 +8,10 @@ import { createHash } from "node:crypto";
 
 export interface EmpreintesFiche {
   version: { empreinte: string; tableau?: { empreinte: string } | undefined; annexes?: AnnexesEmpreintes | undefined };
+  /** Statuts déclarés par indicateur et pièces qui les fondent : ils font partie de l'identité de l'édition. */
+  indicateurs?: readonly object[] | undefined;
+  archives?: unknown;
+  couche?: { readonly raster?: unknown } | undefined;
 }
 
 type Annexe = { empreinte: string } | undefined;
@@ -18,8 +22,22 @@ export function suiteAnnexes(a: AnnexesEmpreintes | undefined, lire: (x: { empre
   return [a?.douars, a?.concepts, a?.tableau, a?.prixPublies].filter((x): x is { empreinte: string } => !!x).map((x) => `:${lire(x)}`).join("");
 }
 
+/**
+ * Empreinte d'édition une fois les statuts déclarés pris en compte : changer un statut, une méthode ou une pièce donne une
+ * nouvelle édition au lieu de reprendre la précédente. Sans aucune déclaration, l'empreinte reçue est rendue telle quelle
+ * (versions antérieures inchangées). Un raster n'a pas d'indicateur.
+ */
+export function avecStatutsDeclares(empreinte: string, fiche: Pick<EmpreintesFiche, "indicateurs" | "archives" | "couche">): string {
+  const archives = (fiche.archives ?? {}) as Record<string, { empreinte?: unknown } | undefined>;
+  const statuts = fiche.couche?.raster ? [] : (fiche.indicateurs ?? []).flatMap((i, rang) => {
+    const a = (i as { annotation?: unknown }).annotation as { statut?: unknown; versionMethode?: unknown; piece?: string } | null | undefined;
+    return a ? [[rang, a.statut ?? null, a.versionMethode ?? null, a.piece ?? null, a.piece === undefined ? null : archives[a.piece]?.empreinte ?? null]] : [];
+  });
+  return statuts.length ? createHash("sha256").update(`${empreinte}:statuts:${JSON.stringify(statuts)}`).digest("hex") : empreinte;
+}
+
 export function empreinteAttendue(fiche: EmpreintesFiche): string {
   const t = fiche.version.tableau;
   const f = fiche.version.empreinte.toLowerCase();
-  return t ? createHash("sha256").update(`${f}:${t.empreinte.toLowerCase()}${suiteAnnexes(fiche.version.annexes)}`).digest("hex") : f;
+  return avecStatutsDeclares(t ? createHash("sha256").update(`${f}:${t.empreinte.toLowerCase()}${suiteAnnexes(fiche.version.annexes)}`).digest("hex") : f, fiche);
 }

@@ -158,10 +158,12 @@ describe("Studio 06 · publications figées (ECO-L08b, DB-3)", () => {
     const sansCle = await copierAvecCles(p2.body.id, [{ scenario: "A" }]);
     const liste = await a.get(chemin);
     expect(liste.status).toBe(200);
+    // STU-365 : une comparaison impossible dit son motif.
+    const illisible = { etat: "non-evaluee", motif: "publication-illisible" };
     expect(liste.body.publications.map((p: { id: string; revision: number; situation: unknown }) => [p.id, p.revision, p.situation])).toEqual([
-      [sansCle, 2, null],
-      [objetVide, 1, null],
-      [cleNulle, 1, null],
+      [sansCle, 2, illisible],
+      [objetVide, 1, illisible],
+      [cleNulle, 1, illisible],
       [p2.body.id, 2, { etat: "a-jour" }],
       [p1.body.id, 1, { etat: "revision-posterieure", scenariosModifies: ["A"], scenariosRetires: [] }],
     ]);

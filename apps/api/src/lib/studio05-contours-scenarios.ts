@@ -1,6 +1,6 @@
 import {
-  appliquer, CLE_CONTOURS_ETUDE, CLE_ORIGINE_OBJETS, composer, depuisDessin, entitesCachees, estEmplacement, estVariante, IDENTITE, objetsDuSiteDesignes, originesObjet, pireMotif, varianteActive,
-  type Emplacement, type Matrice4, type Modele, type StatutValeur, type Variante, type Vec3,
+  appliquer, composer, depuisDessin, entitesCachees, estEmplacement, estVariante, IDENTITE, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, varianteActive,
+  type Emplacement, type Matrice4, type Modele, type OrigineSuivie, type StatutValeur, type Variante, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 import { segmentsScenario, type ProducteurScenario, type SegmentScenario } from "./studio05-scenarios.js";
@@ -146,7 +146,6 @@ const contexte = z.object({
 /** Lue à part : une copie illisible n'empêche pas de lire les autres. */
 const occurrence = z.object({ definition: texte, transformation: z.array(fini).length(16), nom: z.string().optional(), donnees, ifc: z.unknown().optional(), ...vue });
 type Contexte = z.infer<typeof contexte>;
-type Occurrence = z.infer<typeof occurrence>;
 
 const objet = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? v as Record<string, unknown> : {});
 const propre = (v: unknown, cle: string): unknown => (Object.hasOwn(objet(v), cle) ? objet(v)[cle] : undefined);
@@ -182,13 +181,15 @@ function contoursPlanche(document: unknown): { boucles: Boucle[]; refus: RefusCo
   };
   let lus = 0;
   const deLaRacine: Boucle[] = [], desGroupes: Boucle[] = [];
-  const parcourir = (c: Contexte, M: Matrice4, chemin: string, nom: string | undefined, cache: Cache | undefined, profondeur: number) => {
+  const parcourir = (c: Contexte, M: Matrice4, chemin: string, nom: string | undefined, cache: Cache | undefined, profondeur: number, libres: readonly OrigineSuivie[]) => {
     const traits = Object.entries(c.aretes).flatMap(([id, a]): Trait[] => {
       const [debut, fin] = [a.a, a.b].map(s => (Object.hasOwn(c.sommets, s) ? c.sommets[s]!.position as Vec3 : undefined));
       return debut && fin ? [{ id: chemin + id, repere: "local-3d", unite: "m", debut: appliquer(M, debut), fin: appliquer(M, fin), cache: cache ?? cacheDe(a) ?? (profondeur ? undefined : cacheRacine(id)) }] : [];
     });
     lus += traits.length;
-    (profondeur === 0 ? deLaRacine : desGroupes).push(...bouclesDe(traits).map(b => ({ ...b, groupe: nom })));
+    const boucles = bouclesDe(traits).map(b => ({ ...b, groupe: nom }));
+    if (sansCalage(libres)) { if (boucles.length) refuser("sans_calage", nom, boucles.length); }
+    else (profondeur === 0 ? deLaRacine : desGroupes).push(...boucles);
     for (const [id, brute] of Object.entries(c.occurrences ?? {})) {
       const lue = occurrence.safeParse(brute), d = lue.success ? definitionDe(lue.data.definition) : null;
       if (!lue.success || !d) {
@@ -198,17 +199,19 @@ function contoursPlanche(document: unknown): { boucles: Boucle[]; refus: RefusCo
       }
       const o = lue.data;
       const nomme = o.nom?.trim() || d.nom.trim() || nom;
-      if (duSite(id, o, d, designes)) refuser("site", nomme);
-      else if (sansCalage(o.donnees)) refuser("sans_calage", nomme);
+      const origines = originesObjet({ id, ...o } as unknown as Lus[0], d as Lus[1], designes);
+      // Les contours d'une étude insérés dans la Planche se relisent, même sortis de leur groupe ; le reste du site, jamais.
+      if (pireMotif(origines.filter(x => x.contoursCales === undefined)) === "site") refuser("site", nomme);
+      else if (sansCalage(origines)) refuser("sans_calage", nomme);
       else if (profondeur >= PROFONDEUR_MAX || lus + Object.keys(d.contenu.aretes).length > TRAITS_MAX) refuser("trop_de_traits", nomme);
       else {
         // Un groupe vide compte aussi : des copies de copies sans trait ne doivent pas durer sans fin.
         lus++;
-        parcourir(d.contenu, composer(M, o.transformation), `${chemin}${id}/`, nomme, cache ?? cacheDe(o) ?? (profondeur ? undefined : cacheRacine(id)), profondeur + 1);
+        parcourir(d.contenu, composer(M, o.transformation), `${chemin}${id}/`, nomme, cache ?? cacheDe(o) ?? (profondeur ? undefined : cacheRacine(id)), profondeur + 1, originesLibres(vues, d as Lus[1] & object));
       }
     }
   };
-  parcourir(racine.data, IDENTITE, "", undefined, undefined, 0);
+  parcourir(racine.data, IDENTITE, "", undefined, undefined, 0, originesLibres({ annotations: { reglages: { donneesExtensions: objet(propre(propre(propre(document, "annotations"), "reglages"), "donneesExtensions")) } } } as unknown as Modele, null));
   // Même règle que dans un seul contexte : le contour le plus bas vaut pour ceux qui le répètent au-dessus.
   desGroupes.sort((a, b) => a.z - b.z);
   const vus = new Set<string>(), visible = (b: Boucle) => !b.ecart;
@@ -218,18 +221,9 @@ function contoursPlanche(document: unknown): { boucles: Boucle[]; refus: RefusCo
   return { boucles, refus: MOTIFS_REFUS.flatMap(motif => { const r = refus.get(motif); return r ? [{ motif, ...r }] : []; }) };
 }
 
-/**
- * Terrain, voisinage, parcelle ou servitude, par ses marques, sa classe IFC ou les données du projet qui le désignent. Les contours
- * d'une étude insérés dans la Planche, eux, se relisent, même sortis de leur groupe : leur marque et sa trace ne comptent pas.
- */
-function duSite(id: string, o: Occurrence, d: { readonly donnees: Record<string, unknown>; readonly classeIfc: unknown }, designes: ReadonlySet<string>): boolean {
-  const propres = (donnees: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(donnees ?? {}).filter(([cle]) => cle !== CLE_CONTOURS_ETUDE && cle !== CLE_ORIGINE_OBJETS));
-  type Lus = Parameters<typeof originesObjet>;
-  return pireMotif(originesObjet({ id, ifc: o.ifc, donnees: propres(o.donnees) } as unknown as Lus[0], { donnees: propres(d.donnees), classeIfc: d.classeIfc } as Lus[1], designes)) === "site";
-}
-
-const sansCalage = (donnees: Occurrence["donnees"]): boolean =>
-  donnees?.[CLE_CONTOURS_ETUDE] !== undefined && propre(donnees[CLE_CONTOURS_ETUDE], "placement") !== "cale";
+type Lus = Parameters<typeof originesObjet>;
+/** Contours d'une étude posés sans calage : leur place est inconnue, même éclatés et même si la Planche se situe ensuite. */
+const sansCalage = (origines: readonly OrigineSuivie[]): boolean => origines.some(x => x.contoursCales === false);
 
 const aireDe = ({ points }: Boucle): number => {
   const [o] = points;

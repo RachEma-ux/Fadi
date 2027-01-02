@@ -307,7 +307,9 @@ describe("Remises d'une étude de site pour consultation (DB-3)", () => {
     const autre = await compte("remises-contours-autre");
     await planche(autre.client, d.feuille);
     for (const r of [await contours(autre.client, recu.body.id), await contours(d.a.client, "x"), await contours(d.a.client, recu.body.id, 1, "p-ailleurs")]) expect(r.status).toBe(404);
-    await d.a.client.post(`/studio05/api/studies/${d.site}/remises/${recu.body.id}/retrait`).send({});
+    // Une remise vers une Planche ne se retire pas ; c'est la source suspendue qui ferme l'étude.
+    expect((await d.a.client.post(`/studio05/api/studies/${d.site}/remises/${recu.body.id}/retrait`).send({})).status).toBe(404);
+    await suspendre(d.source.id);
     const ferme = await contours(d.a.client, recu.body.id);
     expect([ferme.status, ferme.body.error]).toEqual([409, "etude_fermee"]);
   });

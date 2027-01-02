@@ -1,9 +1,16 @@
 # GeoData — Statut
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
+
+## Calcul abandonné : rien n'est plus envoyé après le départ (02.01.2027)
+
+- **Implémenté, non fusionné** : quand le navigateur s'en va entre deux requêtes d'un calcul borné, l'annulation en base restait sans effet et le
+  calcul continuait, au plus jusqu'à son délai de 10 s, compte occupé. La requête suivante n'est plus envoyée (`calcul-borne.ts`).
+- **Vérifié** : essai `calcul-borne` et scénario sur PostgreSQL (`geodata-producteurs-bati`), rouges avant le correctif ; le scénario est à jouer
+  sous DB-3 par la CI. Rien n'était enregistré à tort.
 
 ## Collections, emprises et saisies gardées (1.01.2027)
 

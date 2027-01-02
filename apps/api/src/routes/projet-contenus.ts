@@ -441,8 +441,8 @@ async function lienMontre(req: Request, res: Response, genre?: GenreLie): Promis
   const projet = await projectOr404(req, res, "read");
   if (!projet) return null;
   const l = await lireLien(projet.id, (req.params as Record<string, string>)["id"]!, req.user!.id);
-  // Un jeu ou une collection s'ouvre aussi à son auteur : il y lit ce que lit la personne choisie.
-  if (l && (ouvertA(l) || (nomme(l.genre) && l.auteur === req.user!.id && !l.detacheLe)) && projet.role !== "support" && (!genre || l.genre === genre)) return l;
+  // Un jeu ou une collection s'ouvre aussi à son auteur, comme une carte partagée à des personnes choisies : il y lit ce qu'elles lisent.
+  if (l && (ouvertA(l) || ((nomme(l.genre) || (l.genre === "carte" && l.partages > 0)) && l.auteur === req.user!.id && !l.detacheLe)) && projet.role !== "support" && (!genre || l.genre === genre)) return l;
   introuvable(res);
   return null;
 }

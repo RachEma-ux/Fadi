@@ -1,6 +1,6 @@
 import {
-  activerVariante, ajouterSegments, baliserOccurrences, composer, creerVariante, definirDonneesOccurrence, grouperVide, masquerEntites, modeleVide, modifierAnnotations, placerContours, poserContoursEtude, rotation, suivreVariante, transformer, translation,
-  versDessin, type Modele, type PolygonesWgs84, type Vec3,
+  activerVariante, ajouterSegments, baliserOccurrences, composer, creerVariante, definirDonneesOccurrence, eclater, grouper, grouperVide, masquerEntites, modeleVide, modifierAnnotations, placerContours, poserContoursEtude, rotation, suivreVariante, transformer, translation,
+  verrouillerOccurrences, versDessin, type Modele, type PolygonesWgs84, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
 import { contoursScenario } from "./studio05-contours-scenarios.js";
@@ -75,7 +75,7 @@ describe("contours placés dans un groupe de la Planche", () => {
     const g = grouperVide(m, { nom, ...(dans ? { dans } : {}) }), coins = [vec(d, 0, z), vec(d + cote, 0, z), vec(d + cote, 5, z), vec(d, 5, z)];
     return { modele: ajouterSegments(g.modele, coins.map((p, i) => [p, coins[(i + 1) % 4]!] as const), { dans: g.occurrence, sansFaces: true }).modele, occurrence: g.occurrence };
   };
-  const situe = (m: Modele) => modifierAnnotations(m, (a) => void Object.assign(a, { reglages: { emplacement: LIEU } })).modele;
+  const situe = (m: Modele) => modifierAnnotations(m, (a) => void Object.assign(a, { reglages: { ...a.reglages, emplacement: LIEU } })).modele;
   const xDe = (l: ReturnType<typeof lire>) => l.contours.map(({ points }) => Math.round(Math.min(...points.map(([lon, lat]) => versDessin(LIEU, lon, lat).x))) + 0);
 
   it("aller et retour : les contours insérés par l'étude reviennent au même lieu, sans être déverrouillés", () => {
@@ -99,6 +99,33 @@ describe("contours placés dans un groupe de la Planche", () => {
     const v = centre.variantes.flatMap((x) => (x.etat === "lue" ? [{ nom: x.nom!, contours: x.polygones.flat() }] : []));
     const pose = poserContoursEtude(modeleVide(), v, "Étude, révision 3", { etude: "7", revision: 3, placement: "centre", insereLe: "2026-12-25T20:00:00.000Z" })!;
     expect(lire(situe(pose.modele))).toMatchObject({ trouves: 0, contours: [], refus: [{ motif: "sans_calage", nombre: 1, exemples: ["Étude, révision 3"] }] });
+  });
+
+  /** Déverrouille et éclate le groupe de l'étude, puis, si demandé, chaque variante : il ne reste alors que des traits. */
+  const eclaterEtude = (m: Modele, occurrence: string, tout: boolean) => {
+    let r = eclater(verrouillerOccurrences(m, [occurrence], false).modele, occurrence).modele;
+    if (tout) for (const id of Object.keys(r.racine.occurrences)) r = eclater(r, id).modele;
+    return r;
+  };
+
+  it("refuse encore des contours sans calage une fois leur groupe éclaté, puis regroupé", () => {
+    const centre = placerContours(modeleVide(), ETUDE, VARIANTES);
+    if (centre.etat !== "lue") throw new Error(centre.motif);
+    const v = centre.variantes.flatMap((x) => (x.etat === "lue" ? [{ nom: x.nom!, contours: x.polygones.flat() }] : []));
+    const pose = poserContoursEtude(modeleVide(), v, "Étude", { etude: "7", revision: 3, placement: "centre", insereLe: "2026-12-25T20:00:00.000Z" })!;
+    const un = eclaterEtude(pose.modele, pose.occurrence, false), tout = eclaterEtude(pose.modele, pose.occurrence, true);
+    expect(lire(situe(un))).toMatchObject({ trouves: 0, contours: [], refus: [{ motif: "sans_calage", nombre: 3 }] });
+    expect(lire(situe(tout))).toMatchObject({ trouves: 0, contours: [], refus: [{ motif: "sans_calage" }] });
+    const regroupe = grouper(tout, Object.keys(tout.racine.aretes), { nom: "Regroupé" }).modele;
+    expect(lire(situe(regroupe))).toMatchObject({ trouves: 0, contours: [], refus: [{ motif: "sans_calage", exemples: ["Regroupé"] }] });
+  });
+
+  it("relit des contours calés une fois leur groupe éclaté, mais pas un terrain éclaté", () => {
+    const { modele, occurrence } = inserer();
+    expect(lire(eclaterEtude(modele, occurrence, false))).toMatchObject({ trouves: 4, refus: [] });
+    const site = groupe(situe(modeleVide()), "Terrain", 0), dedans = groupe(site.modele, "Courbe", 20, site.occurrence);
+    const marque = definirDonneesOccurrence(dedans.modele, site.occurrence, { "contexte-site": { source: "essai" } }).modele;
+    expect(lire(eclater(marque, site.occurrence).modele).refus).toEqual([{ motif: "site", nombre: 1, exemples: ["Courbe"] }]);
   });
 
   it("dit que deux contours qui se touchent en un seul point ne sont pas proposés", () => {

@@ -189,6 +189,12 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     });
   });
 
+  it("contours d'une étude sans calage, éclatés : la mise en garde suit le dessin chez l'invité", () => {
+    const origine = { "origine-objets": { objet: [{ site: true, contoursCales: false }] } };
+    const recu = modelePartage(donner(dessinHote(), origine), "emplacement");
+    expect(Object.values(recu.racine.occurrences).map((o) => o.donnees)).toEqual([origine]);
+  });
+
   it("origine d'un import : elle suit le dessin chez l'invité, sans rien d'autre que des classes", () => {
     const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!;
     const poser = (origine: unknown, objets: Record<string, unknown>): Modele => ({ ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { ifc: { classe: "IfcSlab", origine }, "origine-objets": objets } } } });
