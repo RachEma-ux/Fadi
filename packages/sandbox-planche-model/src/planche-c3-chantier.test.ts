@@ -44,6 +44,8 @@ it("PC6 vérifie le fond, le repère, la perspective et recalcule les résidus e
   expect(estFichePC6(f,{...image,sha256:"def"})).toBe(false);
   expect(estFichePC6({...f,repere:"geographic"},image)).toBe(false);
   expect(estFichePC6({...f,points:[null]},image)).toBe(false);
+  expect(estFichePC6({...f,camera:{...f.camera,verticales:true}},image)).toBe(true);
+  expect(estFichePC6({...f,camera:{...f.camera,verticales:"oui"}},image)).toBe(false);
   const cadre={x:10,y:20,l:200,h:100};
   expect(residusPC6(f,cadre,()=>({x:61.5,y:72}))).toEqual([{dx:3,dy:4,distance:5}]);
   expect(residusPC6(f,cadre,()=>null)).toEqual([null]);

@@ -179,8 +179,9 @@ const terrain = async (balise, x, attendu) => {
   await vue.focus();
   await page.keyboard.press("r");
   await cliquer({ x, y: centre.y, z: 0 });
-  const e = await ecran({ x, y: centre.y, z: 0 });
-  await page.mouse.move(e.x + 60, e.y + 30, { steps: 4 });
+  // Sens du rectangle donné dans le dessin, pas en pixels : vers le sud, du côté des deux plans, quelle que soit la perspective.
+  const e = await ecran({ x: x + 1, y: centre.y - 1.5, z: 0 });
+  await page.mouse.move(e.x, e.y, { steps: 4 });
   await saisir("2;3");
   await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n, attendu);
   await page.keyboard.press("Space");

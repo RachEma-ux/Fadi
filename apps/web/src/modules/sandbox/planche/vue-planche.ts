@@ -4228,7 +4228,8 @@ export class VuePlanche {
   /** Segments courants de la triade (repère de travail ou du modèle, vu par la caméra). */
   private segmentsTriade(): SegmentTriade[] {
     const r = this.triade.prefs.represente === "modele" ? null : this.repereTravail;
-    const inverse = this.cameraRendue().quaternion.clone().invert();
+    // Verticales droites : la caméra du rendu regarde à l'horizontale, X et Y s'y confondraient ; le regard, lui, garde sa pente.
+    const inverse = this.camera.quaternion.clone().invert();
     const axes = r ?? { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
     return segmentsTriade(axes, (d) => {
       const v = new THREE.Vector3(d.x, d.y, d.z).applyQuaternion(inverse);

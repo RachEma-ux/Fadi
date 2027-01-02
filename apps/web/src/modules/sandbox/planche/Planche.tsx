@@ -4657,10 +4657,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // ou barre flottante selon ELLE, jamais selon la page restée derrière.
     const hote = racineRef.current?.ownerDocument.defaultView ?? window;
     const mq = hote.matchMedia("(max-width: 760px)");
-    // En passant au format téléphone (rotation, fenêtre rétrécie), la colonne se replie aussi en icônes, sans changer le choix mémorisé.
+    // En passant au format téléphone (rotation, fenêtre rétrécie), la colonne se replie aussi en icônes ; le choix
+    // mémorisé n'est pas changé et revient avec la largeur.
     const maj = () => {
       setEtroit(mq.matches);
-      if (mq.matches) setColonneRepliee(true);
+      setColonneRepliee(mq.matches || etatUi.get().colonneRepliee);
     };
     if (mq.matches !== etroitRef.current) maj();
     mq.addEventListener("change", maj);

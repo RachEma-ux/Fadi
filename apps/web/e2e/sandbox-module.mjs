@@ -827,6 +827,9 @@ planche.mettreAEchelle([20,20,0], 2);`;
   check("téléphone, version ordinateur : colonne pliée au départ (icônes seules)", await repliee7());
   const camera7 = await large.page.evaluate(() => window.fadiPlanche.camera());
   check("la Planche s'ouvre en perspective, verticales droites", camera7.projection === "perspective" && camera7.verticales === true, JSON.stringify(camera7));
+  // La triade suit le regard, pas l'image redressée : X et Y ne s'y confondent jamais à l'ouverture.
+  const lettres7 = await r7.locator("[data-planche-triade] text").evaluateAll((l) => Object.fromEntries(l.map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim().toLowerCase(), { x: b.x + b.width / 2, y: b.y + b.height / 2 }]; })));
+  check("triade : X et Y séparés à l'ouverture", !!lettres7.x && !!lettres7.y && Math.hypot(lettres7.x.x - lettres7.y.x, lettres7.x.y - lettres7.y.y) > 12, JSON.stringify(lettres7));
   await toucherColonneEtChevron(large.page, r7, "téléphone, version ordinateur", repos7);
   // Captures : repos (chevron caché), puis chevron paru après un toucher sur la colonne (Styles ouvert).
   await large.page.screenshot({ path: join(OUT, "sandbox-telephone-large-repos.png") });
@@ -840,6 +843,12 @@ planche.mettreAEchelle([20,20,0], 2);`;
   await large.page.reload();
   await plancheChargee(large.page, "colonne dépliée, page rechargée");
   check("colonne dépliée à la main : le choix est retenu après rechargement", !(await repliee7()));
+  // Fenêtre rétrécie puis élargie : pliée au format téléphone, puis le choix de la personne revient.
+  await large.page.setViewportSize({ width: 390, height: 844 });
+  await large.page.waitForFunction(() => document.querySelector("[data-planche]").classList.contains("colonne-repliee"));
+  await large.page.setViewportSize({ width: 980, height: 1900 });
+  await large.page.waitForFunction(() => !document.querySelector("[data-planche]").classList.contains("colonne-repliee"));
+  check("fenêtre rétrécie puis élargie : la colonne dépliée revient", true);
 
   surSandbox = false;
   await large.context.close();
