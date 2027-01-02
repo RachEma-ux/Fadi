@@ -9,9 +9,15 @@ import { describe, expect, it } from "vitest";
 
 const SOURCE = readFileSync(new URL("../../../../public/sw.js", import.meta.url), "utf8");
 
+/** Cache simulé ; comme le vrai, il respecte « Vary: Origin » (mise en cache faite sans `Origin`) sauf demande contraire. */
 class FauxCache {
   readonly contenu = new Map<string, Response>();
-  async match(r: string | Request) { const k = typeof r === "string" ? r : new URL(r.url).pathname; return this.contenu.get(k)?.clone(); }
+  async match(r: string | Request, o: { ignoreVary?: boolean } = {}) {
+    const garde = this.contenu.get(typeof r === "string" ? r : new URL(r.url).pathname);
+    const origine = typeof r === "string" ? null : (r.headers?.get("origin") ?? null);
+    if (garde && !o.ignoreVary && origine !== null && /\borigin\b/i.test(garde.headers.get("vary") ?? "")) return undefined;
+    return garde?.clone();
+  }
   async put(r: string | Request, res: Response) { this.contenu.set(typeof r === "string" ? r : new URL(r.url).pathname, res); }
   async keys() { return [...this.contenu.keys()].map((k) => new Request(`https://fadi.test${k}`)); }
   async delete(k: string) { return this.contenu.delete(k); }
@@ -35,7 +41,7 @@ function bac(build: string, classes: unknown, o: { anciens?: string[]; pagesOuve
     has: async (n: string) => caches.has(n),
     keys: async () => [...caches.keys()],
     delete: async (n: string) => caches.delete(n),
-    match: async (r: Request) => { for (const c of caches.values()) { const x = await c.match(r); if (x) return x; } return undefined; },
+    match: async (r: Request, o?: { ignoreVary?: boolean }) => { for (const c of caches.values()) { const x = await c.match(r, o); if (x) return x; } return undefined; },
   };
   const fetch = async (r: string | Request) => {
     const url = typeof r === "string" ? r : new URL(r.url).pathname;
@@ -127,6 +133,38 @@ describe("Service worker : précache par classes et mises à jour (B.3-07, B.3-1
     expect(await (await reponse!).text()).toBe('{"build":"b2"}');
     let intercepte = false;
     b.handlers.fetch!({ request: new Request("https://fadi.test/projects/p1/studio/preferences/outils"), respondWith: () => { intercepte = true; } });
+    expect(intercepte).toBe(false);
+  });
+});
+
+describe("Fichiers statiques demandés avec un en-tête Origin (script et style `crossorigin`), serveur répondant « Vary: Origin »", () => {
+  const entetes = { "content-type": "text/javascript", vary: "Origin" };
+  const demander = async (b: ReturnType<typeof bac>, chemin: string) =>
+    (await b.attendre("fetch", { request: new Request(`https://fadi.test${chemin}`, { headers: { origin: "https://fadi.test" } }) })) as Response;
+
+  it("hors ligne, le script de la page et un morceau sont rendus par le cache de ce build", async () => {
+    let enLigne = true;
+    const b = bac("b2", CLASSES, { reseau: (u) => { if (!enLigne) throw new TypeError("hors ligne"); return new Response(`code ${u}`, { headers: entetes }); } });
+    await b.attendre("install");
+    enLigne = false;
+    expect(await (await demander(b, "/assets/index-a.js")).text()).toBe("code /assets/index-a.js");
+    expect(await (await demander(b, "/assets/three-c.js")).text()).toBe("code /assets/three-c.js");
+  });
+
+  it("hors ligne, un morceau du build précédent encore gardé est rendu ; un fichier non empreint de ce build précédent ne l'est jamais", async () => {
+    const b = bac("b3", CLASSES, { anciens: ["fadi-shell-b2"], reseau: () => { throw new TypeError("hors ligne"); } });
+    const ancien = b.caches.get("fadi-shell-b2")!;
+    await ancien.put("/assets/index-vieux.js", new Response("vieux", { headers: entetes }));
+    await ancien.put("/parcelle/outil.js", new Response("vieux", { headers: entetes }));
+    expect(await (await demander(b, "/assets/index-vieux.js")).text()).toBe("vieux");
+    await expect(demander(b, "/parcelle/outil.js")).rejects.toThrow("hors ligne");
+  });
+
+  it("une réponse de l'API n'est ni interceptée ni gardée, même demandée avec cet en-tête", async () => {
+    const b = bac("b2", CLASSES);
+    await b.attendre("install");
+    let intercepte = false;
+    for (const u of ["/auth/me", "/sandbox/planches", "/projects/p1", "/geodata/api/sources"]) b.handlers.fetch!({ request: new Request(`https://fadi.test${u}`, { headers: { origin: "https://fadi.test" } }), respondWith: () => { intercepte = true; } });
     expect(intercepte).toBe(false);
   });
 });

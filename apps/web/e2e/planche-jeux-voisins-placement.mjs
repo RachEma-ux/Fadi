@@ -98,10 +98,11 @@ async function verifierCibles(page, etape) {
 }
 
 async function verifier(page, repliee) {
-  if (repliee) {
+  // La colonne s'ouvre pliée (icônes seules) : le profil « ouverte » la déplie.
+  if (!repliee) {
     await page.locator(".planche-colonne").hover();
     await page.locator(".planche-colonne-bascule").click();
-    await page.locator(".planche.colonne-repliee").waitFor();
+    await page.locator(".planche:not(.colonne-repliee)").waitFor();
   }
   assert.equal(await page.locator(".planche-colonne-bascule").getAttribute("aria-expanded"), String(!repliee));
   const lire = () => page.evaluate(() => ({ modele: window.fadiPlanche.modele(), pas: window.fadiPlanche.pas() }));

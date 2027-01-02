@@ -14,7 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { attendu } from "./lib-attente.mjs";
+import { attendrePlancheAffichee, attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-points-de-sauvegarde";
@@ -105,7 +105,7 @@ const ouvrirDepuisMenu = async (id) => {
   await page.locator("[data-planche-menu-ouvrir]").click();
   if ((await page.locator(`[data-planche-ouvrir="${id}"]`).count()) === 0) await page.locator("[data-planche-menu-item='ouvrir']").click();
   await page.locator(`[data-planche-ouvrir="${id}"]`).click();
-  await page.waitForTimeout(1200);
+  await attendrePlancheAffichee(page, id);
 };
 
 // --- Deux points de sauvegarde nommés -------------------------------------------------------------------------------
