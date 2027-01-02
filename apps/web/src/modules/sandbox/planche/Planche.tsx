@@ -4965,6 +4965,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
     if (changementEnAttente(annonceSauvegardeRef.current, modele, true)) void sauvegarde.sauver(modele, sauvegarde.modifier());
   }, [sauvegarde, arretDuCompte]);
+  // Onglet fermé, ou page mise en arrière-plan (sur téléphone, le système peut ensuite la couper sans prévenir) : le geste
+  // qui attend ses 300 ms s'écrit tout de suite, sous la Planche à l'écran, aussi pendant l'ouverture d'une autre.
+  useEffect(() => {
+    if (readOnly) return;
+    const garder = () => {
+      const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+      if (arretDuCompte.aborted || dernierEcrit.current?.modele === modele || !changementEnAttente(annonceSauvegardeRef.current, modele, true)) return;
+      void sauvegarde.ecrireMaintenant(modele);
+    };
+    const cachee = () => { if (document.visibilityState === "hidden") garder(); };
+    document.addEventListener("visibilitychange", cachee);
+    // L'avertissement du navigateur laisse le temps d'écrire ; rester sur la page ne change rien au dessin.
+    window.addEventListener("beforeunload", garder);
+    window.addEventListener("pagehide", garder);
+    return () => {
+      document.removeEventListener("visibilitychange", cachee);
+      window.removeEventListener("beforeunload", garder);
+      window.removeEventListener("pagehide", garder);
+    };
+  }, [readOnly, sauvegarde, arretDuCompte]);
   // Lot 7 : première ouverture après la mise en service, puis chaque ouverture — les Planches de ce navigateur jamais
   // envoyées, ou modifiées ici depuis leur dernier envoi accepté (hors ligne), partent sur le serveur ; la courante part
   // avec son propre enregistrement. Un même dessin renvoyé ne change pas la version du serveur.

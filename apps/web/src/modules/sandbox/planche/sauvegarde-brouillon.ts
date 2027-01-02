@@ -42,6 +42,16 @@ export function creerSauvegardeBrouillon(
       });
       return file;
     },
+    /** Page qui se ferme ou passe en arrière-plan : écrit sans attendre ; un changement annoncé juste après ne l'annule pas. */
+    async ecrireMaintenant(modele: Modele) {
+      const ticket = ++version;
+      try {
+        await ecrire(modele);
+        if (ticket === version) annoncer("enregistre", modele);
+      } catch {
+        if (ticket === version) annoncer("erreur", null);
+      }
+    },
     invalider() { version++; },
   };
 }

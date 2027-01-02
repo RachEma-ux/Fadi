@@ -58,3 +58,10 @@ export async function attendu(attente, quoi) {
     return undefined;
   }
 }
+
+/**
+ * La Planche `id` est à l'écran, avec son dessin : rien ne se fait avant. La toile, le nom du menu et l'état « enregistré »
+ * valent encore, ou déjà, pour la Planche quittée pendant que l'autre s'ouvre.
+ */
+export const attendrePlancheAffichee = (page, id, options = {}) =>
+  page.locator(`[data-planche-affichee='${id}']`).waitFor({ state: "attached", ...options });

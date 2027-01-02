@@ -21,7 +21,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { attendu } from "./lib-attente.mjs";
+import { attendrePlancheAffichee, attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { interceptionStable } from "./lib-interception-stable.mjs";
 
@@ -422,7 +422,7 @@ try {
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
 
   // ——— 4 sexies. Un trait posé juste avant qu'une autre Planche s'affiche reste dans celle qu'on quitte, même si l'envoi échoue.
-  const affichee = (x) => page.locator(`[data-planche-affichee='${x}']`).waitFor({ state: "attached" });
+  const affichee = (x) => attendrePlancheAffichee(page, x);
   const faisDe = async (x) => Object.keys((await (await context.request.get(`${BASE}/sandbox/planches/${x}`)).json()).modele.racine.faces).length;
   const suivante = "pautreappareil02";
   const e8 = await ecrireAilleurs(suivante, "Relevé voisin", m1, 0);
@@ -451,6 +451,88 @@ try {
   check("trait posé juste avant la bascule, envoi refusé, page rechargée : il est dans la Planche quittée", (await faces()) === avantBascule + 1, `${await faces()} faces, ${avantBascule} avant le trait`);
   await page.locator("[data-planche-brouillon][data-serveur='enregistre']").waitFor({ state: "attached" });
   check("le réseau revenu, le compte reçoit ce trait", (await faisDe(id)) === avantBascule + 1, `${await faisDe(id)} faces`);
+
+  // La Planche qui s'ouvre est plus récente sur le compte : l'historique de celle qu'on quitte reste le sien.
+  const garde = (cle) => page.evaluate((c) => new Promise((ok, ko) => {
+    const o = indexedDB.open("fadi-local");
+    o.onerror = () => ko(o.error);
+    o.onsuccess = () => { const q = o.result.transaction("keyValue").objectStore("keyValue").get(c); q.onerror = () => ko(q.error); q.onsuccess = () => { o.result.close(); ok(q.result?.value ?? null); }; };
+  }), cle);
+  const historiqueDe = async (x) => (Object.values(JSON.parse((await garde(`sandbox-planche-brouillon/${x}/journal`)) ?? "{}")).find(Array.isArray) ?? []).map((e) => e.description);
+  const histoire = await historiqueDe(id);
+  const e10 = await ecrireAilleurs(suivante, "Relevé voisin", m2, 1);
+  check("autre appareil : version 2 de « Relevé voisin »", e10.status === 200, JSON.stringify(e10));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${suivante}'] [data-planche-plus-recente]`).waitFor();
+  // Son dessin n'est relu qu'une fois la bascule décidée : le trait arrive entre les deux.
+  await page.evaluate((x) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (ligne, ...suite) {
+      if (ligne?.key === "sandbox-planches-index" && JSON.parse(ligne.value).courante === x) { IDBObjectStore.prototype.put = put; window.retenirLecture(`sandbox-planche-brouillon/${x}`); }
+      return put.call(this, ligne, ...suite);
+    };
+  }, suivante);
+  await page.locator(`[data-planche-ouvrir='${suivante}']`).click();
+  await page.waitForFunction(() => window.lecturesRetenues() > 0);
+  let dessines = 0;
+  await rectangle(0.2, 0.75, () => { dessines = page.evaluate(() => { const n = Object.keys(window.fadiPlanche.modele().racine.faces).length; window.rendreLecture(); return n; }); });
+  dessines = await dessines;
+  await affichee(suivante);
+  await page.locator(`[data-planche-brouillon][data-serveur='enregistre']`).waitFor({ state: "attached" });
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  const apresTrait = await historiqueDe(id);
+  check("Planche ouverte plus récente sur le compte : le trait et l'historique restent à celle qu'on quitte", (await faces()) === dessines && histoire.length > 0 && apresTrait.length <= histoire.length + 1 && histoire.every((d, i) => apresTrait[i] === d), `${await faces()} faces sur ${dessines}, historique ${histoire.length} puis ${apresTrait.length}`);
+
+  // ——— 4 septies. Page mise en arrière-plan juste après un trait, puis coupée sans avertissement : le trait est gardé. La même
+  // chose pendant qu'une autre Planche s'ouvre : il est gardé sous celle qui est à l'écran.
+  const enArrierePlan = (p) => p.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const couperApresTrait = async (fx, avant = async () => {}) => {
+    await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+    await avant();
+    let partie;
+    await rectangle(fx, 0.8, () => { partie = enArrierePlan(page); });
+    await partie;
+    const n = await faces();
+    const cle = `sandbox-planche-brouillon/${id}`;
+    for (const fin = Date.now() + 10000; Object.keys(JSON.parse(await garde(cle)).modele.racine.faces).length !== n && Date.now() < fin;) await page.waitForTimeout(50);
+    return n;
+  };
+  // Le geste part à la mise en arrière-plan, pas 300 ms plus tard : l'enregistrement ordinaire est retenu par la recette.
+  await page.addInitScript(() => {
+    const attendre = window.setTimeout.bind(window);
+    window.setTimeout = (f, ms, ...suite) => attendre(f, ms === 300 && window.sansMinuterie ? 3_600_000 : ms, ...suite);
+  });
+  const rouvrir = async (x) => {
+    await page.reload();
+    await affichee(x);
+  };
+  await rouvrir(id);
+  const sansMinuterie = () => page.evaluate(() => { window.sansMinuterie = true; });
+  page.on("dialog", (d) => void d.accept());
+  const n1 = await couperApresTrait(0.35, sansMinuterie);
+  await rouvrir(id);
+  check("page en arrière-plan juste après un trait, puis coupée : le trait est gardé", (await faces()) === n1, `${await faces()} faces, ${n1} dessinées`);
+  let jamais;
+  const muette = new Promise((fini) => { jamais = fini; });
+  const n2 = await couperApresTrait(0.5, async () => {
+    await sansMinuterie();
+    const e9 = await ecrireAilleurs("pautreappareil03", "Relevé lointain", m1, 0);
+    check("autre appareil : « Relevé lointain » enregistrée sur le compte", e9.status === 200, JSON.stringify(e9));
+    await page.route("**/sandbox/planches/pautreappareil03/versions", async (route) => { await muette; await route.abort().catch(() => undefined); });
+    const lue3 = page.waitForRequest((r) => r.url().endsWith("/pautreappareil03/versions"));
+    await ouvrirListe();
+    await page.locator("[data-planche-ouvrir-compte='pautreappareil03']").click();
+    await lue3;
+  });
+  await rouvrir(id);
+  jamais();
+  await page.unroute("**/sandbox/planches/pautreappareil03/versions");
+  check("la même chose pendant l'ouverture d'une autre : gardé sous la Planche à l'écran", (await faces()) === n2, `${await faces()} faces, ${n2} dessinées`);
 
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));

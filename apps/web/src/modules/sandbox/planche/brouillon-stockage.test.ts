@@ -40,6 +40,22 @@ describe("Sandbox — écritures ordonnées et confirmation", () => {
     expect(etats.at(-1)).toBe("enregistre");
     expect(ecrire).toHaveBeenCalledTimes(2);
   });
+  it("page qui se ferme : le geste s'écrit tout de suite, même si son changement n'est annoncé qu'après", async () => {
+    const etats: EtatSauvegarde[] = [];
+    const ecrire = vi.fn().mockResolvedValue(undefined);
+    const s = creerSauvegardeBrouillon((e) => etats.push(e), ecrire);
+    const geste = modeleVide();
+    const ancien = s.sauver(modeleVide(), s.modifier());
+    const garde = s.ecrireMaintenant(geste);
+    expect(ecrire).toHaveBeenLastCalledWith(geste);
+    const ticket = s.modifier();
+    await Promise.all([ancien, garde]);
+    // L'écriture plus ancienne ne repasse pas dessus, et l'état reste « en attente » du changement annoncé depuis.
+    expect(ecrire).toHaveBeenCalledTimes(1);
+    expect(etats.at(-1)).toBe("attente");
+    await s.sauver(geste, ticket);
+    expect(etats.at(-1)).toBe("enregistre");
+  });
   it("« enregistré » ne vaut que pour le dessin écrit : un rétablissement est en attente dès son affichage, et protégé", async () => {
     let annonce: AnnonceSauvegarde = { etat: "chargement", modele: null };
     const s = creerSauvegardeBrouillon((etat, modele) => { annonce = { etat, modele }; }, async () => undefined);
