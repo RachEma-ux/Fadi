@@ -99,12 +99,17 @@ const ouvrir = async (nom) => {
         if (!window.lectureRetenue && (k === null ? cle.startsWith("sandbox-planche-brouillon/") : cle === k)) {
           IDBObjectStore.prototype.get = lire;
           Object.defineProperty(demande, "onsuccess", { set(f) { window.lectureRetenue = () => f?.call(demande, { type: "success", target: demande, stopPropagation() {}, preventDefault() {} }); } });
+          let refuser = null;
+          Object.defineProperty(demande, "onerror", { get: () => refuser, set(f) { refuser = f; } });
+          window.lectureRefusee = () => refuser?.call(demande, { type: "error", target: { error: new DOMException("Lecture impossible", "UnknownError") }, stopPropagation() {}, preventDefault() {} });
         }
         return demande;
       };
     }, partie),
     retenue: () => page.waitForFunction(() => !!window.lectureRetenue),
     rendre: () => page.evaluate(() => window.lectureRetenue()),
+    /** La lecture retenue échoue : le dessin de la Planche demandée n'arrive pas. */
+    refuserLecture: () => page.evaluate(() => window.lectureRefusee()),
   };
   return q;
 };
@@ -387,6 +392,20 @@ try {
   await recharger();
   const pleine = await rejoindreSansPlanche("cinquante");
   check("rejoindre une session avec 50 Planches : Léa est prévenue, son dessin ne change pas", pleine.ok && pleine.dit.includes("50 Planches"), `${nbLea} faces · ${JSON.stringify(pleine.compte)} · ${pleine.dit.replace(/\s+/g, " ").slice(0, 200)}`);
+  await garnir(1);
+  await recharger();
+  // La Planche préparée pour la session ne se lit pas : la demande se termine et le dit, la fenêtre ne reste pas occupée.
+  await lea.retenir(null);
+  await lea.page.locator("[data-planche-session-rejoindre]").first().click();
+  await lea.retenue();
+  await lea.refuserLecture();
+  const finie = await lea.page.locator(".planche-session-erreur").waitFor({ timeout: 15000 }).then(() => true, () => false);
+  await lea.page.screenshot({ path: `${OUT}/rejoindre-illisible.png` });
+  check("rejoindre une session dont la Planche ne se lit pas : Léa est prévenue, aucune session ne commence", finie && (await lea.page.locator("[data-planche-session-bandeau]").count()) === 0 && (await lea.page.locator("[data-planche-session-rejoindre]").first().isEnabled()), (await lea.page.locator("[data-planche-session]").innerText()).replace(/\s+/g, " ").slice(0, 200));
+  await lea.ouvrirPlanche("brouillon");
+  await lea.attendreFaces(nbLea);
+  await lea.enregistree();
+  check("rejoindre une session dont la Planche ne se lit pas : le dessin de Léa ne change pas", (await lea.planches()).brouillon.faces === nbLea, `${nbLea} faces`);
   await garnir(1);
   await recharger();
   await lea.retenir(null);
