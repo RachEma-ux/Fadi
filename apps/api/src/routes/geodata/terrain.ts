@@ -17,7 +17,7 @@ import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
 import { lectureAPosition, parametresLecture } from "../../lib/geodata/nombre-demande.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
-import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
+import { autoriserReliefsSite, resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
 import { resoudreContoursK1 } from "../../lib/geodata/terrain/contours-k1.js";
 import { OBJETS_MAX_EMPRISE } from "./objets-emprise.js";
 import { etatsDeVersions } from "./cartes.js";
@@ -119,8 +119,10 @@ const relecturesK1 = rateLimit({
 
 /** Le compte peut-il encore transmettre chaque version du site ? Même garde pour le relief et pour les contours. */
 const autoriserK1 = (compte: string) => async (site: EnveloppeSiteGeoData) => {
-  if (!site.sources.length) return;
-  const ids = [...new Set(site.sources.map(s => s.versionId))];
+  await autoriserReliefsSite(pool, site.sources);
+  const couches = site.sources.filter(s => s.rubrique !== "terrain");
+  if (!couches.length) return;
+  const ids = [...new Set(couches.map(s => s.versionId))];
   const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
   const caps = capacitesPrixDe(await rolesDe(compte));
   const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
@@ -130,7 +132,7 @@ const autoriserK1 = (compte: string) => async (site: EnveloppeSiteGeoData) => {
      WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
        AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
        AND v.droits->>'export'='autorise'`,[ids]);
-  if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
+  if (!couches.every(s => etats.get(s.versionId)?.etat === "publiee" &&
     rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
       (s.sourceId === null || s.sourceId === v.source_id) &&
       ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {

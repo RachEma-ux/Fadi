@@ -58,6 +58,11 @@ export function constituerReferenceSite(l: LectureSite, capacitesPrix: readonly 
     if (r.etat !== "evaluee") continue;
     // Lecture partielle : chaque couche demandée et non lue est dite, pour distinguer une analyse incomplète.
     for (const x of r.lacunes ?? []) exclusions.push({ rubrique, versionId: null, motif: `Couche ${x.titre ?? x.coucheId} non lue (inaccessible) : lecture partielle.` });
+    // Territoires et prix portent leur version : chacune sans provenance lue est exclue, nommée par son identifiant.
+    const portees = rubrique === "unites" || rubrique === "prix" ? [...new Set((r.valeur as readonly { versionId: string }[]).map((x) => x.versionId))] : [];
+    const nonLues = portees.filter((id) => !r.provenance.some((p) => p.versionId === id));
+    for (const versionId of nonLues) exclusions.push({ rubrique, versionId, motif: "Droits de la version non lus : partage non qualifié." });
+    if (nonLues.length && !r.provenance.length) continue;
     if (!r.provenance.length) { exclusions.push({ rubrique, versionId: null, motif: "Version de la lecture non lue : renvoi impossible." }); continue; }
     for (const p of r.provenance) {
       const motif = motifExclusion(p, rubrique, capacitesPrix);

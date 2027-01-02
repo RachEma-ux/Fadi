@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, FORMAT_K1 } from "@parcours/geodata-model";
 import { avecContextesGeoData, FORMAT_CONTEXTE_GEODATA_STUDIO05, type ContexteGeoDataStudio05 } from "@parcours/domain-model";
 import {
   configurationAEnregistrer,
@@ -94,6 +94,19 @@ it("reprend /1 et /2 sans réduire leurs différences ni réordonner le document
   expect(siteCouvert(reprise.referenceSite, [autre])).toBe(false);
   expect(siteCouvert(reprise.referenceSite, [autre, version])).toBe(true);
   expect(referenceSitePourBrouillon(reprise.referenceSite)).toBeUndefined();
+});
+
+it("lit l’enveloppe de GeoData, seule ou dans le fichier transmis, et en garde la référence vérifiée (GWS-324)", () => {
+  const constituee = constituerEnveloppeSite(lecture);
+  if (!constituee.ok) throw new Error(constituee.erreur);
+  const enveloppe = JSON.parse(JSON.stringify(constituee.enveloppe));
+  const attendu = { type: "site", reference: JSON.parse(JSON.stringify(lecture)) };
+  expect(lireImportEtude(enveloppe)).toEqual(attendu);
+  expect(lireImportEtude({ format: FORMAT_K1, site: enveloppe, repere: {}, terrain: null, contexte: [] })).toEqual(attendu);
+  // Une enveloppe modifiée, ou un fichier transmis sans site, est refusé en entier.
+  expect(() => lireImportEtude({ ...enveloppe, sources: [{}] })).toThrow();
+  expect(() => lireImportEtude({ ...enveloppe, reference: { ...enveloppe.reference, constitueeLe: "2020-01-01T00:00:00.000Z" } })).toThrow();
+  expect(() => lireImportEtude({ format: FORMAT_K1 })).toThrow();
 });
 
 it("refuse une référence au contenu incohérent et garde un /1 sans provenance dans le brouillon local", () => {

@@ -1,5 +1,5 @@
 import {
-  choixDeVariante, definitionDeCritere, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, resultatDepuisRatioVariante,
+  choixDeVariante, definitionDeCritere, idClause, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, resultatDepuisRatioVariante,
   type IntentionComparaison,
 } from "@parcours/domain-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,10 +9,13 @@ import { definitionRatioVariante } from "./geodata/ratio-variante.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05, type ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
 // Pilote SQL simulé : la suite sur base (DB-3) est dans geodata.test.ts (Comparer, étape 3).
-const pilote = vi.hoisted(() => ({ calcul: vi.fn(), couche: vi.fn() }));
+const pilote = vi.hoisted(() => ({ calcul: vi.fn(), couche: vi.fn(), clause: vi.fn(), remplacees: vi.fn() }));
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 vi.mock("../routes/geodata/ratio-variante.js", () => ({ calculerRatioVariante: pilote.calcul }));
 vi.mock("../routes/geodata/consultation.js", () => ({ coucheConsultable: pilote.couche }));
+import { SQL_CONTOUR_CONSERVE, sqlBordVarianteConservee, sqlRatioVarianteConservee } from "./studio05-variante-conservee.js";
+vi.mock("./geodata/clause-variante.js", () => ({ lireClauseVariante: pilote.clause, couchesRemplacees: pilote.remplacees }));
+import { reglementsRemplaces } from "./studio05-clauses.js";
 import { autoriteVariantesStudio05, METHODES_ADMISES } from "./studio05-autorite-variantes.js";
 
 const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1"]));
@@ -35,7 +38,8 @@ const mesureDe = (pourcentage: number, couverture: number | null = 1) => ({
 });
 const VALEURS: Record<string, number> = { va: 20, vb: 60 };
 const uuid: Record<string, string> = { va: "0b8f6a0e-6d0c-4c1e-9b7a-2f3c1d4e5a6b", vb: "1c9f7b1f-7e1d-4d2f-8c8b-3a4d2e5f6b7c" };
-const resultat = (id: string, couverture: number | null = 1) => resultatDepuisRatioVariante({
+const resultat = (id: string, couverture: number | null = 1, revisionMethode: "1" | "2" = "1") => resultatDepuisRatioVariante({
+  revisionMethode,
   resultatId: uuid[id]!, etude: { id: "7", revision: "2" }, executionId: uuid[id]!, empreinteEntrees: "b".repeat(64), limites: [],
   entrees: { perimetre: { id: "p", revision: 2 }, variante: { id, revision: 1 }, couche }, mesure: mesureDe(VALEURS[id]!, couverture),
 });
@@ -43,16 +47,17 @@ const resultat = (id: string, couverture: number | null = 1) => resultatDepuisRa
 const BORDS: Record<string, BordVariante> = {};
 const query = vi.fn();
 const ex = { query } as unknown as Executeur;
-function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", couverture = 1 as number | null } = {}) {
+function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", couverture = 1 as number | null, conserves = [] as string[] } = {}) {
   query.mockImplementation(async (sql: string, args: unknown[] = []) => {
     if (sql.includes("distanceBord")) return { rows: [BORDS[String(args[1])] ?? { refuses: 0, distance: 0, contenue: false, distanceBord: 0 }] };
+    if (sql === SQL_CONTOUR_CONSERVE) return { rows: conserves.includes(`${String(args[1])}/${String(args[2])}`) ? [{}] : [] };
     if (sql.includes("geodata_espaces")) return { rows: [{ id: "esp" }] };
     if (sql.includes("FROM geodata_zones")) {
       const id = String(args[0]);
       return { rows: zones[id] ? [{ id, revision: zones[id], nom: `Variante ${id}` }] : [] };
     }
     const id = String(args[5]);
-    return { rows: id === sans ? [] : [{ id: uuid[id], version_id: "v1", empreinte, resultat: resultat(id, couverture), emprise: "e".repeat(64) }] };
+    return { rows: id === sans ? [] : [{ id: uuid[id], version_id: "v1", empreinte, resultat: resultat(id, couverture, String(args[2]).endsWith("/2") ? "2" : "1"), emprise: "e".repeat(64) }] };
   });
 }
 const sceller = (autorite = admise, saisie: IntentionComparaison = intention) => scellerComparaisonStudio05(ex, "a", contexte, saisie, autorite);
@@ -100,7 +105,10 @@ describe("autorité native des variantes", () => {
   });
 
   it("admet les seules méthodes décidées ; sans admission, le critère reste « méthode indisponible »", async () => {
-    expect([...METHODES_ADMISES]).toEqual(["emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1"]);
+    expect([...METHODES_ADMISES]).toEqual([
+      "emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1",
+      "emprise-couche-sur-variante/2", "seuil-emprise-couche-sur-variante/2",
+    ]);
     expect(await motifs(autoriteVariantesStudio05(new Set()))).toEqual(["methode_indisponible", "methode_indisponible"]);
     expect(pilote.calcul).not.toHaveBeenCalled();
   });
@@ -118,6 +126,42 @@ describe("autorité native des variantes", () => {
     const { evaluation } = await sceller();
     expect(evaluation.variantes.map(v => "motif" in v && v.motif)).toEqual(["definition_introuvable", "revision_incompatible"]);
     expect(pilote.calcul).not.toHaveBeenCalled();
+  });
+
+  describe("révision passée, contour gardé avec l'étude", () => {
+    const admises = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1", "emprise-couche-sur-variante/2", "seuil-emprise-couche-sur-variante/2"]));
+    const definition = definitionDeCritere(couche, "2");
+    const passee: IntentionComparaison = { ...intention, criteres: [{ ...critere, definition }] };
+
+    it("la mesure et la compare à la révision citée, avec la révision 2 pour toutes les variantes", async () => {
+      base({ zones: { va: 4, vb: 1 }, conserves: ["va/1"] });
+      const { preuves, evaluation } = await sceller(admises, passee);
+      expect(evaluation.variantes.map(v => [v.scenario.revision, v.criteres[0]])).toEqual([
+        ["1", expect.objectContaining({ etat: "evaluee", valeur: 20 })], ["1", expect.objectContaining({ etat: "evaluee", valeur: 60 })]]);
+      expect(evaluation.profils[0]!.classement.map(c => c.scenarios.map(s => s.id))).toEqual([["vb"], ["va"]]);
+      expect(preuves[0]).toMatchObject({ criteres: [{ base: { methode: { revision: "2" }, repere: { revision: "emprise-couche-sur-variante/2" } } }] });
+      expect(pilote.calcul.mock.calls.map(c => c[3])).toEqual(Array(2).fill({ sql: sqlRatioVarianteConservee, valeurs: ["7"] }));
+      expect(pilote.calcul.mock.calls[0]![2].variante).toMatchObject({ id: "va", revision: 1 });
+    });
+
+    it("reste « révision incompatible » sans contour gardé, avec la révision 1, ou avant l'admission", async () => {
+      base({ zones: { va: 4, vb: 1 } });
+      expect((await motifs(admises, passee))[0]).toBe("revision_incompatible");
+      base({ zones: { va: 4, vb: 1 }, conserves: ["va/1"] });
+      expect((await motifs(admises))[0]).toBe("revision_incompatible");
+      expect((await motifs(admise, passee))).toEqual(["revision_incompatible", "methode_indisponible"]);
+    });
+
+    it("contrôle un seuil au bord sur le même contour", async () => {
+      base({ zones: { va: 4, vb: 1 }, conserves: ["va/1"] });
+      pilote.calcul.mockImplementation(async () => ({ statut: 200, mesure: mesureDe(0), couche: ligneCouche }));
+      VALEURS["va"] = 0;
+      try {
+        await sceller(admises, { ...passee, variantes: [passee.variantes[0]!], contraintes: [
+          { id: "k", definition, controle: { type: "seuil", comparateur: "<=", seuil: 0, unite: "%" } }] });
+      } finally { VALEURS["va"] = 20; }
+      expect(query).toHaveBeenCalledWith(sqlBordVarianteConservee, ["esp", "va", 1, "c1", "7"]);
+    });
   });
 
   it.each([
@@ -232,5 +276,97 @@ describe("autorité native des variantes", () => {
     expect(sansStockage.evaluation.variantes.map(v => "motif" in v && v.motif)).toEqual(["droit_indisponible", "droit_indisponible"]);
     pilote.calcul.mockResolvedValue({ statut: 403, motif: "m" });
     expect(await motifs()).toEqual(["droit_indisponible", "droit_indisponible"]);
+  });
+});
+
+describe("clause d'un règlement (STU-297)", () => {
+  const cible = { couche: "reglement", code: "12" };
+  const definition = { id: idClause(cible), revision: "contenu-1" };
+  const avisDe = (id: string, extra: object = {}) => ({ scenario: { id, revision: "1" }, definition, avis: "respectee", motif: "Motif de recette", ...extra });
+  const declaree = (...avis: object[]) => ({
+    ...intention, format: "studio.comparison-intent/3", criteres: [], profils: [],
+    contraintes: [{ id: "k", definition, controle: { type: "clause", ...cible, version: "r3", date: "2026-12-25", avis } }],
+  }) as unknown as IntentionComparaison;
+  const lue = { remplacee: false, entiere: true, enVigueur: true, empreinte: "contenu-1", contact: "touche", version: { empreinte: "e".repeat(64), qualification: "qualifiee" }, droits: DROITS };
+  const premier = "2026-12-20T08:00:00.000Z";
+  let gardes: object[] = [];
+  beforeEach(() => {
+    gardes = [];
+    pilote.clause.mockResolvedValue(lue);
+    pilote.couche.mockResolvedValue({ ...ligneCouche, version_id: "r3", empreinte: lue.version.empreinte });
+    const zones = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, args: unknown[] = []) => {
+      if (sql.includes("jsonb_path_query")) {
+        const cherche = JSON.parse(String(args[1])) as { motif: string; scenario: { id: string } };
+        return { rows: gardes.filter(a => JSON.stringify(a).includes(JSON.stringify(cherche).slice(1, -1))).map(avis => ({ avis })) };
+      }
+      if (sql.includes("FROM users")) return { rows: [{ nom: "Personne témoin", le: new Date("2026-12-25T19:00:00Z") }] };
+      return zones(sql, args) as Promise<{ rows: object[] }>;
+    });
+  });
+  const etats = async (saisie: IntentionComparaison) => (await sceller(admise, saisie)).evaluation.variantes
+    .map(v => [v.etat, v.contraintes[0]!.etat, "motif" in v.contraintes[0]! ? v.contraintes[0].motif : null]);
+
+  it("l'avis motivé tranche ; sans avis, la variante reste sans rang", async () => {
+    expect(await etats(declaree(avisDe("va"), avisDe("vb", { avis: "non_respectee" })))).toEqual([["admissible", "satisfaite", null], ["ecartee", "echouee", null]]);
+    expect(await etats(declaree(avisDe("va")))).toEqual([["admissible", "satisfaite", null], ["non_evaluee", "non_evaluee", "avis_absent"]]);
+  });
+
+  it("signe un avis nouveau, et garde l'auteur et la date d'un avis déjà enregistré", async () => {
+    gardes = [{ ...avisDe("va"), auteur: "a", nom: "Nom d'alors", le: premier, version: "r3" }];
+    const { preuves } = await sceller(admise, declaree(avisDe("va"), avisDe("vb")));
+    const avis = preuves.map(p => p.etat === "qualifiee" && "avis" in p.contraintes[0]! ? p.contraintes[0].avis : null);
+    expect(avis).toEqual([gardes[0], { ...avisDe("vb"), auteur: "a", nom: "Personne témoin", le: "2026-12-25T19:00:00.000Z", version: "r3" }]);
+  });
+
+  it("montre à revoir un avis donné pour une autre révision de la variante ou un autre contenu de la clause", async () => {
+    const ancien = avisDe("vb", { definition: { ...definition, revision: "contenu-0" } });
+    const sceau = await sceller(admise, declaree(avisDe("va", { scenario: { id: "va", revision: "0" } }), ancien));
+    for (const variante of sceau.evaluation.variantes) {
+      expect(variante).toMatchObject({ etat: "non_evaluee", contraintes: [{ motif: "avis_a_revoir", avis: { motif: "Motif de recette", nom: "Personne témoin" } }] });
+    }
+  });
+
+  it("ne conclut pas pour une clause remplacée, changée, hors validité ou au contact indistinct, même avec un avis", async () => {
+    for (const [extra, motif] of [
+      [{ remplacee: true }, "clause_remplacee"], [{ empreinte: "contenu-2" }, "revision_incompatible"], [{ enVigueur: false }, "clause_hors_validite"],
+      [{ entiere: false, enVigueur: false }, "donnee_non_qualifiee"],
+      [{ contact: "indistinct" }, "contact_indistinct"], [{ contact: "non-mesurable" }, "donnee_non_qualifiee"],
+    ] as const) {
+      pilote.clause.mockResolvedValue({ ...lue, ...extra });
+      expect((await etats(declaree(avisDe("va"))))[0]).toEqual(["non_evaluee", "non_evaluee", motif]);
+    }
+    pilote.clause.mockResolvedValue("definition_introuvable");
+    expect((await etats(declaree(avisDe("va"))))[0]![2]).toBe("definition_introuvable");
+  });
+
+  it("est sans objet quand la clause ne touche pas la variante, quel que soit l'avis", async () => {
+    pilote.clause.mockResolvedValue({ ...lue, contact: "sans-contact" });
+    expect(await etats(declaree(avisDe("va", { avis: "non_respectee" })))).toEqual([["admissible", "sans_objet", null], ["admissible", "sans_objet", null]]);
+  });
+
+  it("occulte la comparaison quand le droit sur le règlement tombe", async () => {
+    const sceau = await sceller(admise, declaree(avisDe("va"), avisDe("vb")));
+    const relire = () => relireComparaisonStudio05(ex, "a", sceau, "consultation", admise);
+    expect(await relire()).toEqual(sceau);
+    pilote.couche.mockResolvedValue({ ...ligneCouche, version_id: "r3", empreinte: lue.version.empreinte, droits: { ...DROITS, calcul: "refuse" } });
+    expect(await relire()).toEqual({ etat: "non_evaluee", motif: "droit_indisponible" });
+  });
+
+  it("refuse un sceau dont un avis signé n'est pas celui déclaré", async () => {
+    const sceau = structuredClone(await sceller(admise, declaree(avisDe("va"), avisDe("vb"))));
+    const [preuve] = sceau.preuves;
+    if (preuve?.etat !== "qualifiee" || !("avis" in preuve.contraintes[0]!)) throw new Error("Avis attendu.");
+    preuve.contraintes[0].avis!.motif = "Autre motif";
+    await expect(relireComparaisonStudio05(ex, "a", sceau, "consultation", admise)).rejects.toThrow();
+  });
+
+  it("nomme les contraintes dont le règlement a une version plus récente, et rien sans clause", async () => {
+    pilote.remplacees.mockResolvedValue(new Set(["reglement"]));
+    expect(await reglementsRemplaces(ex, "a", declaree())).toEqual(["k"]);
+    pilote.remplacees.mockResolvedValue(new Set());
+    expect(await reglementsRemplaces(ex, "a", declaree())).toEqual([]);
+    pilote.remplacees.mockClear();
+    expect([await reglementsRemplaces(ex, "a", intention), pilote.remplacees.mock.calls.length]).toEqual([[], 0]);
   });
 });
