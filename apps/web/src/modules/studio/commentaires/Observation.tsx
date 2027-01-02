@@ -4,10 +4,12 @@
  * sont proposés, et chaque refus (rôle, statut, révision, archive) est affiché tel quel. Un envoi non confirmé se rejoue
  * avec le même `requestId`.
  */
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, type StudioComment, type StudioObservationTransition, type StudioParticipant } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
+import { brouillonGarde, cleBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useFormulaireGarde } from "../../../lib/use-saisie-gardee";
 import { enRetard, JOURNAL_LIBELLE, PASSAGE_AVEC_REVISION, PASSAGE_LIBELLE, STATUT_LIBELLE } from "./observations";
 import { useNommeRevision } from "../variante/NomRevision";
 
@@ -32,15 +34,14 @@ function messageRefus(err: unknown, defaut: string): string {
   return "Envoi non confirmé. Réessayez : la même demande sera rejouée sans doublon.";
 }
 
-function demandeId(demande: { current: { cle: string; id: string } | null }, cle: string): string {
-  if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-  return demande.current.id;
-}
+/** Un geste commencé se retrouve ouvert ; « Fermer » le replie sans l'effacer. */
+const clePromotion = (ctx: ContexteObservation, c: StudioComment) => cleBrouillonGarde(ctx.projectId, "promotion", c.id);
+const clePassage = (ctx: ContexteObservation, c: StudioComment, action: StudioObservationTransition) => cleBrouillonGarde(ctx.projectId, "passage", c.id, action);
 
 export function ObservationCommentaire({ c, ctx }: { c: StudioComment; ctx: ContexteObservation }) {
   const o = c.observation;
   const nommer = useNommeRevision();
-  const [promouvoir, setPromouvoir] = useState(false);
+  const [promouvoir, setPromouvoir] = useState(() => brouillonGarde(clePromotion(ctx, c)));
   if (!o) {
     if (c.parentId || c.deletedAt || !ctx.peutPromouvoir) return null;
     return <div className="studio-observation" data-studio-observation-absente>
@@ -72,20 +73,19 @@ export function ObservationCommentaire({ c, ctx }: { c: StudioComment; ctx: Cont
 
 function Promotion({ c, ctx, surFermer }: { c: StudioComment; ctx: ContexteObservation; surFermer: () => void }) {
   const assignables = ctx.participants.filter((p) => p.assignable);
-  const [responsableId, setResponsable] = useState(assignables[0]?.id ?? "");
-  const [echeance, setEcheance] = useState("");
-  const [note, setNote] = useState("");
+  const { s, champ, demande, accepte } = useFormulaireGarde(clePromotion(ctx, c), { responsableId: assignables[0]?.id ?? "", echeance: "", note: "" }, ["echeance", "note"]);
+  const { responsableId, echeance, note } = s;
+  const setResponsable = champ("responsableId"), setEcheance = champ("echeance"), setNote = champ("note");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
-  const demande = useRef<{ cle: string; id: string } | null>(null);
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (!responsableId || envoi) return;
     setEnvoi(true); setError("");
     const input = { responsableId, ...(echeance ? { echeance } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
     try {
-      await api.createStudioObservation(ctx.projectId, ctx.studyId, ctx.variantId, c.id, { ...input, requestId: demandeId(demande, JSON.stringify(input)) });
-      demande.current = null; surFermer(); ctx.surModifie();
+      await api.createStudioObservation(ctx.projectId, ctx.studyId, ctx.variantId, c.id, { ...input, requestId: demande(input) });
+      if (accepte(s)) surFermer(); ctx.surModifie();
     } catch (err) { setError(messageRefus(err, "Observation refusée par le serveur.")); }
     finally { setEnvoi(false); }
   }
@@ -110,7 +110,7 @@ function Promotion({ c, ctx, surFermer }: { c: StudioComment; ctx: ContexteObser
 
 function Passages({ c, ctx }: { c: StudioComment; ctx: ContexteObservation }) {
   const o = c.observation!;
-  const [action, setAction] = useState<StudioObservationTransition | null>(null);
+  const [action, setAction] = useState<StudioObservationTransition | null>(() => o.possibles.find((a) => brouillonGarde(clePassage(ctx, c, a))) ?? null);
   return <>
     <div className="studio-commentaires-actions" data-studio-observation-passages>
       {o.possibles.map((a) => <button key={a} type="button" aria-expanded={action === a} onClick={() => setAction((v) => (v === a ? null : a))} data-studio-passage={a}>{PASSAGE_LIBELLE[a]}</button>)}
@@ -127,23 +127,22 @@ function Passage({ c, ctx, action, surFermer }: { c: StudioComment; ctx: Context
     queryFn: () => api.studioRevisions(ctx.projectId, ctx.studyId, ctx.variantId),
     enabled: avecRevision,
   });
-  const [revisionId, setRevision] = useState(ctx.revisionId);
   const reattribuer = action === "reattribuer";
   const cloturer = action === "cloturer";
   const candidats = ctx.participants.filter((p) => p.assignable && p.id !== c.observation?.responsableId);
-  const [responsableId, setResponsable] = useState(candidats[0]?.id ?? "");
-  const [note, setNote] = useState("");
+  const { s, champ, demande, accepte } = useFormulaireGarde(clePassage(ctx, c, action), { revisionId: ctx.revisionId, responsableId: candidats[0]?.id ?? "", note: "" }, ["note"]);
+  const { revisionId, responsableId, note } = s;
+  const setRevision = champ("revisionId"), setResponsable = champ("responsableId"), setNote = champ("note");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
-  const demande = useRef<{ cle: string; id: string } | null>(null);
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (envoi || (reattribuer && !responsableId) || (cloturer && !note.trim())) return;
     setEnvoi(true); setError("");
     const input = { action, ...(avecRevision ? { revisionId } : {}), ...(reattribuer ? { responsableId } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
     try {
-      await api.transitionStudioObservation(ctx.projectId, ctx.studyId, ctx.variantId, c.id, { ...input, requestId: demandeId(demande, JSON.stringify(input)) });
-      demande.current = null; surFermer(); ctx.surModifie();
+      await api.transitionStudioObservation(ctx.projectId, ctx.studyId, ctx.variantId, c.id, { ...input, requestId: demande(input) });
+      if (accepte(s)) surFermer(); ctx.surModifie();
     } catch (err) { setError(messageRefus(err, "Passage refusé par le serveur.")); }
     finally { setEnvoi(false); }
   }

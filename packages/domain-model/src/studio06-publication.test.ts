@@ -4,7 +4,7 @@ import { lireContenuK5, type DecisionK5, type ReferenceK5 } from "./contrat-etud
 import type { DroitsReferencesContrat } from "./droits-contrat.js";
 import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique, type PosteEconomique, type ValeurEconomique } from "./studio06-etude.js";
 import {
-  composerRapport, contenuCanonique, contenuK5Depuis, memePublication, publierRapport, rapportSerialisable, situationPublication,
+  composerRapport, contenuCanonique, contenuK5Depuis, memePublication, publierRapport, rapportSerialisable, situationAffichee, situationPublication,
   type RapportEconomique,
 } from "./studio06-publication.js";
 
@@ -93,6 +93,14 @@ describe("publication figée (ECO-A18)", () => {
     expect(p5.empreinte).not.toBe(p4.empreinte);
     expect(p4.rapport.scenarios[1]!.resultat.valorisation.totaux.investissement).toBe(6);
     expect(p5.rapport.scenarios[1]!.resultat.valorisation.totaux.investissement).toBe(10);
+  });
+
+  it("STU-365 : clés ou étude actuelle illisibles, la situation est non évaluée avec son motif, jamais une erreur", () => {
+    const cles = publier(etude(), 4).cles;
+    expect(situationAffichee({ cles, etudeRevision: 4 }, etude(), 4)).toEqual({ etat: "a-jour" });
+    expect(situationAffichee({ cles, etudeRevision: 4 }, null, 4)).toEqual({ etat: "non-evaluee", motif: "etude-illisible" });
+    for (const brut of [null, undefined, "cles", {}, [], [null], [{ scenario: "A" }], [...cles, { scenario: 3, cle: "x" }]])
+      expect(situationAffichee({ cles: brut, etudeRevision: 4 }, etude(), 4)).toEqual({ etat: "non-evaluee", motif: "publication-illisible" });
   });
 
   it("publie une étude autonome ; refuse une référence ou une empreinte invalide ou qui ne correspond pas au contenu", () => {

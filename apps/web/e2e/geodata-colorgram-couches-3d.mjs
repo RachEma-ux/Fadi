@@ -97,6 +97,9 @@ try {
     for (const c of ["voirie", "bati", "vegetation", "eau"]) await page.locator(`[data-gd-osm='${c}']`).press("a");
     await fermerPanneau();
     const legende = page.locator("[data-gd-legende-osm]");
+    // Au téléphone, la légende s'ouvre repliée sur une ligne (GWS-472) : la déplier, comme la personne.
+    assert.equal(await legende.locator("[data-gd-legende-plier]").getAttribute("aria-expanded"), String(largeur > 700));
+    if (largeur <= 700) await legende.locator("[data-gd-legende-plier]").click();
     // Eau affichée mais non lue (quota) : la légende le dit, aucune teinte d'eau n'est légendée.
     await page.locator("[data-gd-legende-constat='eau'][data-constat='non-lu']").waitFor();
     assert.equal(await page.locator("[data-gd-legende-eau]").count(), 0);

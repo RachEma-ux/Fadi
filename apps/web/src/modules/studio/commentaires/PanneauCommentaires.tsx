@@ -19,7 +19,8 @@ import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/
 /** Propriétaire ou éditeur : choisit l'audience d'un fil (le serveur en décide et filtre). */
 const deLEquipe = (role: string | undefined) => role === "proprietaire" || role === "editeur";
 import { LOCALE } from "../../../lib/i18n";
-import { viderSiInchange } from "../../../lib/saisie-gardee";
+import { brouillonGarde, cleBrouillonGarde, cleDeDemande, demandePour, viderBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { ancrageSelection, objetsPresents, regrouperFils } from "./fils";
 import { ObservationCommentaire, type ContexteObservation } from "./Observation";
 import { compterFiltres, FILTRE_LIBELLE, FILTRES, filtrerFils, type FiltreObservations } from "./observations";
@@ -45,11 +46,6 @@ export interface PanneauCommentairesProps {
 
 const refused = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 const date = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }); };
-
-function demandeId(demande: { current: { cle: string; id: string } | null }, cle: string): string {
-  if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-  return demande.current.id;
-}
 
 export function PanneauCommentaires(props: PanneauCommentairesProps) {
   const { projectId, studyId, variantId } = props;
@@ -110,16 +106,16 @@ function ConversationsVariante({ projectId, variantId }: { projectId: string; va
   );
 }
 
+const NOUVEAU_COMMENTAIRE = { body: "", ancrer: true, lecteurs: false };
+const cleCommentaire = (projectId: string, variantId: string, parentId: string | undefined) => cleBrouillonGarde(projectId, "studio-commentaire", variantId, parentId ?? null);
+
 function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: string; equipe: boolean; surEnvoye: () => void; surFermer?: () => void }) {
-  const [body, setBody] = useState("");
-  const [ancrer, setAncrer] = useState(true);
-  const [lecteurs, setLecteurs] = useState(false);
+  const cle = cleCommentaire(props.projectId, props.variantId, props.parentId);
+  const [{ body, ancrer, lecteurs }, setSaisie] = useBrouillonGarde(cle, NOUVEAU_COMMENTAIRE, (v) => v.body.trim() !== "");
+  const poser = (suite: Partial<typeof NOUVEAU_COMMENTAIRE>) => setSaisie((s) => ({ ...s, ...suite }));
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
   const enCours = useRef(false);
-  const demande = useRef<{ cle: string; id: string } | null>(null);
-  const bodyCourant = useRef(body);
-  bodyCourant.current = body;
   const { citables, nonEnregistres } = ancrageSelection(props.selection, props.revision);
   const objets = !props.parentId && ancrer ? citables : [];
   async function envoyer(e: FormEvent) {
@@ -130,24 +126,24 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
     // Une réponse suit l'audience de son fil ; sans choix, le serveur réserve le fil à l'équipe (un lecteur : tout le projet).
     const input = { body: texte, ...(props.parentId ? { parentId: props.parentId } : {}), ...(objets.length ? { objectIds: objets, revisionId: props.revisionId } : {}), ...(!props.parentId && props.equipe && lecteurs ? { audience: "projet" as const } : {}) };
     try {
-      await api.createStudioComment(props.projectId, props.studyId, props.variantId, { ...input, requestId: demandeId(demande, JSON.stringify(input)) });
-      demande.current = null;
+      await api.createStudioComment(props.projectId, props.studyId, props.variantId, { ...input, requestId: cleDeDemande(cle, input) });
+      demandePour(cle).demande = null;
       props.surEnvoye();
       // Le message commencé pendant l'envoi reste à l'écran.
-      if (viderSiInchange(texte)(bodyCourant.current) === "") { setBody(""); setLecteurs(false); props.surFermer?.(); }
+      if (viderBrouillonGarde<typeof NOUVEAU_COMMENTAIRE>(cle, (v) => v.body.trim() === texte)) props.surFermer?.();
     } catch (err) {
       setError(err instanceof ApiError && err.status < 500 && err.status !== 408 ? "Commentaire refusé par le serveur." : "Envoi non confirmé. Réessayez : le même commentaire sera rejoué sans doublon.");
     } finally { enCours.current = false; setEnvoi(false); }
   }
   const id = `studio-commentaire-${props.parentId ?? "nouveau"}`;
   // Règle d'or : Alt+Maj+1 coche ou décoche « Visible par les lecteurs » depuis le formulaire d'un nouveau fil.
-  const raccourci = (e: KeyboardEvent) => { if (!props.parentId && props.equipe && declenche(e, "visible-lecteurs")) { e.preventDefault(); setLecteurs((v) => !v); } };
+  const raccourci = (e: KeyboardEvent) => { if (!props.parentId && props.equipe && declenche(e, "visible-lecteurs")) { e.preventDefault(); poser({ lecteurs: !lecteurs }); } };
   return <form className="studio-commentaires-form" onKeyDown={raccourci} onSubmit={(e) => void envoyer(e)} data-studio-commenter={props.parentId ? "reponse" : "nouveau"}>
     <label htmlFor={id}>{props.parentId ? "Votre réponse" : "Nouveau commentaire"}</label>
-    <textarea id={id} required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
-    {!props.parentId && citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={ancrer} onChange={(e) => setAncrer(e.target.checked)} data-studio-ancrer /> {`Citer la sélection (${accord(citables.length, "objet")})`}</label>}
+    <textarea id={id} required maxLength={4000} rows={3} value={body} onChange={(e) => poser({ body: e.target.value })} />
+    {!props.parentId && citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={ancrer} onChange={(e) => poser({ ancrer: e.target.checked })} data-studio-ancrer /> {`Citer la sélection (${accord(citables.length, "objet")})`}</label>}
     {!props.parentId && ancrer && nonEnregistres.length > 0 && <p className="studio-info">{accord(nonEnregistres.length, "objet non enregistré ne peut pas être cité.", "objets non enregistrés ne peuvent pas être cités.")}</p>}
-    {!props.parentId && props.equipe && <label className="studio-commentaires-ancre"><input type="checkbox" checked={lecteurs} onChange={(e) => setLecteurs(e.target.checked)} data-studio-audience {...propsRaccourci("visible-lecteurs")} /><IconeCollaboration commande="visible-lecteurs" /> Visible par les lecteurs <RaccourciCollaboration commande="visible-lecteurs" /></label>}
+    {!props.parentId && props.equipe && <label className="studio-commentaires-ancre"><input type="checkbox" checked={lecteurs} onChange={(e) => poser({ lecteurs: e.target.checked })} data-studio-audience {...propsRaccourci("visible-lecteurs")} /><IconeCollaboration commande="visible-lecteurs" /> Visible par les lecteurs <RaccourciCollaboration commande="visible-lecteurs" /></label>}
     {error && <p role="alert">{error}</p>}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || !body.trim()}>{props.parentId ? "Répondre" : "Commenter"}</button>
@@ -158,7 +154,8 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
 
 function Commentaire(props: PanneauCommentairesProps & { c: StudioComment; equipe: boolean; proprietaire: boolean; surChoisir: (c: StudioComment) => void; surModifie: () => void }) {
   const { c } = props;
-  const [repondre, setRepondre] = useState(false);
+  // Une réponse commencée avant de quitter l'écran se retrouve ouverte.
+  const [repondre, setRepondre] = useState(() => brouillonGarde(cleCommentaire(props.projectId, props.variantId, c.id)));
   const [error, setError] = useState("");
   const [suppression, setSuppression] = useState(false);
   const [bascule, setBascule] = useState(false);

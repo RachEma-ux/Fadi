@@ -5,7 +5,7 @@ import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique } from "@parcours/domain-
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { transaction } from "../lib/geodata/acces.js";
+import { transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
 const app = createApp();
@@ -24,7 +24,7 @@ async function nettoyer() {
   await pool.query("DELETE FROM geodata_sources WHERE id = $1", [SOURCE]);
 }
 
-async function version(id: string, coucheId: string, droits: Record<string, string>) {
+async function version(id: string, coucheId: string, droits: Record<string, string>, remplir?: (client: Executeur) => Promise<void>) {
   await transaction(async (client) => {
     await client.query(
       `INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id)
@@ -37,6 +37,7 @@ async function version(id: string, coucheId: string, droits: Record<string, stri
       [id, SOURCE, JSON.stringify(droits)],
     );
     await client.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, $3, 'polygone')", [coucheId, id, "Couche " + id]);
+    await remplir?.(client);
     await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = '2026-12-01T00:00:00Z' WHERE id = $1", [id]);
   });
   const [{ empreinte }] = (await pool.query<{ empreinte: string }>("SELECT empreinte FROM geodata_versions WHERE id = $1", [id])).rows as [{ empreinte: string }];
@@ -273,6 +274,66 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
   });
 });
 
+describe("Studio 06 · indicateurs repris de GeoData (STU-369, DB-3)", () => {
+  it("lit une unité sous les droits de calcul et de stockage, puis refuse une valeur qui n'est pas celle du registre", async () => {
+    const e1 = await version(V1, C1, { consultation: "autorise", stockage: "autorise", calcul: "autorise" }, async (client) => {
+      await client.query(`INSERT INTO geodata_objets (couche_id, code, nom, geom) VALUES
+        ($1, '01', 'Commune témoin', ST_GeomFromText('POLYGON((0 0,0 1,1 1,1 0,0 0))', 4326)),
+        ($1, '02', '100 % témoin', ST_GeomFromText('POLYGON((2 0,2 1,3 1,3 0,2 0))', 4326))`, [C1]);
+      await client.query(`INSERT INTO geodata_indicateurs (id, couche_id, titre, unite, periode, nature, methode, ordre) VALUES
+        ('gdind_s06_a', $1, 'Ménages témoins', 'ménages', '2024', 'source', 'Témoin', 1), ('gdind_s06_b', $1, 'Taux témoin', '%', NULL, 'source', 'Témoin', 2),
+        ('gdind_s06_c', $1, 'Sans ligne', 'u', '2024', 'source', 'Témoin', 3)`, [C1]);
+      await client.query(`INSERT INTO geodata_valeurs (indicateur_id, code, valeur, motif_absence) VALUES
+        ('gdind_s06_a', '01', 0, NULL), ('gdind_s06_b', '01', NULL, 'secret-statistique'), ('gdind_s06_b', '02', 12.5, NULL)`);
+    });
+    const e2 = await version(V2, C2, { consultation: "autorise", stockage: "autorise", calcul: "refuse" });
+    const a = await compte("stu-369");
+    const lire = (chemin: string, q: Record<string, string>) => a.get(etudes + chemin).query({ version: V1, empreinte: e1, ...q });
+
+    expect((await lire("/indicateurs-source", {})).body).toEqual({ couches: [{ id: C1, titre: "Couche " + V1, niveau: null }], unites: [], tronque: false });
+    // « % » est cherché tel quel, jamais comme un joker.
+    expect((await lire("/indicateurs-source", { couche: C1, recherche: "%" })).body.unites.map((u: { code: string }) => u.code)).toEqual(["02"]);
+    expect((await lire("/indicateurs-source", { couche: C2 })).status).toBe(404);
+    const lue = await lire("/indicateurs-source/valeurs", { couche: C1, code: "01" });
+    expect(lue.body).toMatchObject({ unite: { code: "01", nom: "Commune témoin" }, publieeLe: "2026-12-01T00:00:00.000Z" });
+    expect(lue.body.indicateurs).toEqual([
+      { id: "gdind_s06_a", titre: "Ménages témoins", unite: "ménages", periode: "2024", valeur: 0, motifAbsence: null },
+      { id: "gdind_s06_b", titre: "Taux témoin", unite: "%", periode: null, valeur: null, motifAbsence: "secret-statistique" },
+      { id: "gdind_s06_c", titre: "Sans ligne", unite: "u", periode: "2024", valeur: null, motifAbsence: "non-appariee" },
+    ]);
+    expect((await lire("/indicateurs-source/valeurs", { couche: C1, code: "99" })).status).toBe(404);
+    const sansCalcul = await a.get(etudes + "/indicateurs-source").query({ version: V2, empreinte: e2 });
+    expect([sansCalcul.status, sansCalcul.body.sources]).toEqual([422, [{ id: V2, motif: "usage_refuse", usage: "calcul" }]]);
+
+    const repris = (extra: { valeur?: object; geodata?: object; indicateur?: object } = {}, source = { id: V1, revision: e1 }) => etude("Reprise", {
+      sources: [source],
+      diagnostic: {
+        territoires: [{ id: "t1", nom: "Commune témoin", role: "unite-statistique", decoupage: "Témoin" }], agregations: [], demandes: [],
+        indicateurs: [{
+          id: "i1", definition: "Ménages témoins", territoire: "t1", periode: "2024", nature: "effectif", ...extra.indicateur,
+          valeur: { etat: "observee", valeur: 0, unite: "ménages", source, ...extra.valeur },
+          geodata: { couche: C1, indicateur: "gdind_s06_a", code: "01", lu: "2026-12-25", ...extra.geodata },
+        }],
+      },
+    });
+    const envoyer = (document: EtudeEconomique) => a.post(etudes).send({ creationId: randomUUID(), etude: document });
+    const cree = await envoyer(repris());
+    expect(cree.status).toBe(201);
+    expect((await a.get(etudes + "/" + cree.body.id)).body.etude.diagnostic.indicateurs[0].geodata).toEqual({ couche: C1, indicateur: "gdind_s06_a", code: "01", lu: "2026-12-25" });
+    for (const faux of [
+      repris({ valeur: { valeur: 1 } }), repris({ valeur: { unite: "personnes" } }), repris({ indicateur: { periode: "2023" } }),
+      repris({ indicateur: { definition: "Autre" } }), repris({ geodata: { code: "02" } }), repris({ geodata: { couche: C2 } }),
+      repris({ geodata: { indicateur: "gdind_s06_b" } }),
+    ]) {
+      const r = await envoyer(faux);
+      expect([r.status, r.body.error, r.body.indicateurs]).toEqual([422, "indicator_differs_from_source", ["i1"]]);
+    }
+    // Le droit de calcul est relu à l'enregistrement d'une valeur reprise.
+    const refusee = await envoyer(repris({}, { id: V2, revision: e2 }));
+    expect([refusee.status, refusee.body.sources]).toEqual([422, [{ id: V2, motif: "usage_refuse", usage: "calcul" }]]);
+  });
+});
+
 describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", () => {
   it("crée une nouvelle révision avec le contenu choisi ; aucune révision n'est modifiée", async () => {
     const a = await compte("revisions-proprietaire");
@@ -290,6 +351,11 @@ describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", ()
     expect(lue.revisions.map((r: { revision: number; reprise_de: number | null }) => [r.revision, r.reprise_de])).toEqual([[3, 1], [2, null], [1, null]]);
     // Les révisions 1 et 2 sont intactes.
     expect((await pool.query("SELECT revision, document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision < 3 ORDER BY revision", [cree.body.id])).rows).toEqual(avant);
+
+    // Réessais simultanés de la même demande (réponse perdue) : une seule révision, même réponse partout.
+    const essais = await Promise.all(Array.from({ length: 4 }, () => a.post(chemin + "/versions/1/repartir").send(demande)));
+    expect(essais.map((e) => [e.status, e.body.revision])).toEqual(Array(4).fill([200, 3]));
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio06_etudes_versions WHERE etude_id = $1", [cree.body.id])).rows[0].n).toBe(3);
 
     // Rejeu : même réponse ; même identifiant pour une autre révision, ou tête dépassée : conflit.
     expect((await a.post(chemin + "/versions/1/repartir").send(demande)).body).toEqual({ id: cree.body.id, revision: 3, repriseDe: 1 });

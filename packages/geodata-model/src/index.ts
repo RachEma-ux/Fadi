@@ -9,6 +9,7 @@ export * from "./legende-lue.js";
 export * from "./site.js";
 export * from "./reference-site.js";
 export * from "./contrats.js";
+export * from "./precision-position.js";
 export * from "./composition.js";
 export * from "./analyses-territoire.js";
 export * from "./analyses-libelles.js";

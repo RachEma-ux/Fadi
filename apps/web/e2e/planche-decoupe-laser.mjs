@@ -124,7 +124,9 @@ function avecContexte({ doc, preuve }) {
   const site = e.enveloppe;
   const contexte = site.sources.flatMap((s, i) => s.rubrique === "terrain" ? [] : [i]);
   const contrat = { ...doc, site, contexte };
-  const terrain = preuve.portee.versionsAutorisees.find(v => v.versionId === doc.terrain.versionId);
+  // Le relief peut aussi figurer parmi les sources du site, sous la même version : seule l'entrée du relief dit son produit.
+  const terrain = preuve.portee.versionsAutorisees.find(v => v.versionId === doc.terrain.versionId && v.produit === doc.terrain.produit);
+  assert.ok(terrain, "Le relief du document est autorisé, avec son produit.");
   const reponse = { ...preuve, contrat,
     portee: { empreinteSite: site.empreinte, versionsAutorisees: [...site.sources.map(({ versionId, empreinteVersion }) => ({ versionId, empreinteVersion })), terrain] },
     recu: { ...preuve.recu, empreinteSite: site.empreinte },

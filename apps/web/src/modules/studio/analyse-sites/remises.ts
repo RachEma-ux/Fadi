@@ -1,8 +1,9 @@
 /**
- * Studio 05, Livrer : remises d'une publication à une Planche (00) ou à un dessin du projet (01). Lecture de la réponse du
+ * Studio 05, Livrer : remises d'une publication à une Planche (00), à un dessin (01) ou à un dossier (04) du projet. Lecture de la réponse du
  * serveur et état à afficher ; pur, sans React ni DOM. Une réponse mal formée donne `null` : l'écran le dit.
  */
-export type ProducteurRemise = "00" | "01";
+export const PRODUCTEURS_REMISE = ["00", "01", "04"] as const;
+export type ProducteurRemise = typeof PRODUCTEURS_REMISE[number];
 export interface Destinataire { readonly id: string; readonly nom: string; readonly etude: string | null; readonly etudeNom: string | null }
 export interface Remise {
   readonly id: string; readonly revision: number; readonly producteur: ProducteurRemise; readonly destination: Destinataire;
@@ -30,10 +31,10 @@ function lireDestinataire(v: unknown): Destinataire | null {
 }
 
 function lireRemise(v: unknown): Remise | null {
-  if (!objet(v) || !texte(v.id) || !Number.isSafeInteger(v.revision) || (v.producteur !== "00" && v.producteur !== "01")
+  if (!objet(v) || !texte(v.id) || !Number.isSafeInteger(v.revision) || !PRODUCTEURS_REMISE.includes(v.producteur as ProducteurRemise)
     || !date(v.envoyeeLe) || !(v.retireeLe === null || date(v.retireeLe)) || !Number.isSafeInteger(v.revisionsRemises)) return null;
   const destination = lireDestinataire(v.destination);
-  return destination && { id: v.id, revision: v.revision as number, producteur: v.producteur, destination, envoyeeLe: v.envoyeeLe, retireeLe: v.retireeLe,
+  return destination && { id: v.id, revision: v.revision as number, producteur: v.producteur as ProducteurRemise, destination, envoyeeLe: v.envoyeeLe, retireeLe: v.retireeLe,
     revisionsRemises: v.revisionsRemises as number };
 }
 
@@ -46,9 +47,9 @@ function tous<T>(v: unknown, lire: (x: unknown) => T | null): readonly T[] | nul
 export function lireRemises(v: unknown): RemisesLues | null {
   if (!objet(v) || !objet(v.destinations) || typeof v.export !== "boolean" || !(v.motif === null || texte(v.motif))) return null;
   const remises = tous(v.remises, lireRemise), anterieures = tous(v.anterieures, lireRemise);
-  const planches = tous(v.destinations["00"], lireDestinataire), dessins = tous(v.destinations["01"], lireDestinataire);
-  return remises && anterieures && planches && dessins
-    ? { remises, anterieures, destinations: { "00": planches, "01": dessins }, export: v.export, motif: v.motif } : null;
+  const planches = tous(v.destinations["00"], lireDestinataire), dessins = tous(v.destinations["01"], lireDestinataire), dossiers = tous(v.destinations["04"], lireDestinataire);
+  return remises && anterieures && planches && dessins && dossiers
+    ? { remises, anterieures, destinations: { "00": planches, "01": dessins, "04": dossiers }, export: v.export, motif: v.motif } : null;
 }
 
 export type EtatRemise = "non-envoyee" | "recue" | "nouvelle-revision" | "retiree" | "suspendue" | "refuse" | "sans-destinataire";
@@ -76,5 +77,5 @@ export function situationRemise(r: RemisesLues, producteur: ProducteurRemise): S
   return { etat, recus, restantes };
 }
 
-/** « Étude · Variante » pour un dessin, le nom seul pour une Planche. */
+/** « Étude · Variante » pour un dessin, « Étude · Dossier » pour un dossier, le nom seul pour une Planche. */
 export const nomDestinataire = (d: Destinataire) => d.etudeNom === null ? d.nom : `${d.etudeNom} · ${d.nom}`;

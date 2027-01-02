@@ -1,5 +1,5 @@
 import {
-  choixDeVariante, coucheDuCritere, mesureDeVariante, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE,
+  choixDeVariante, coucheDeClause, coucheDuCritere, mesureDeVariante, methodeRatioVariante, nomMethodeRatio, revisionDeMesure,
   type IntentionComparaison, type MesureRatioVariante, type PreuveContrainteComparaison, type PreuveCritereComparaison, type PreuvesComparaison,
   type ResultatEtude, type RevisionEtude,
 } from "@parcours/domain-model";
@@ -10,6 +10,9 @@ import { calculerRatioVariante } from "../routes/geodata/ratio-variante.js";
 import { requete, type Executeur } from "./geodata/acces.js";
 import { comparateurAdmis, lirePartCertaine, partAccordee } from "./geodata/contrainte-variante.js";
 import { definitionRatioSpatial, toleranceAire } from "./geodata/ratio-spatial.js";
+import { revisionDeZone } from "./studio05-contours.js";
+import { lecturesVariante, SQL_CONTOUR_CONSERVE } from "./studio05-variante-conservee.js";
+import { estClause, prouverClause } from "./studio05-clauses.js";
 import type { AutoriteComparaisonStudio05, ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
 /**
@@ -20,9 +23,6 @@ import type { AutoriteComparaisonStudio05, ContexteComparaisonStudio05 } from ".
 type MotifCritere = Extract<PreuveCritereComparaison, { etat: "non_evaluee" }>["motif"];
 type Zone = { id: string; revision: number };
 
-const METHODE = `${METHODE_RATIO_VARIANTE.id}/${METHODE_RATIO_VARIANTE.revision}`;
-const CONTROLE_SEUIL = `${METHODE_SEUIL_VARIANTE.id}/${METHODE_SEUIL_VARIANTE.revision}`;
-
 /**
  * Méthodes admises à départager des variantes ou à contrôler une contrainte dure. Chaque ajout suit une décision écrite,
  * après relecture et essais.
@@ -32,6 +32,9 @@ export const METHODES_ADMISES: ReadonlySet<string> = new Set([
   // Décisions du coordinateur du projet, 22.12.2026 : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
   "emprise-couche-sur-variante/1",
   "seuil-emprise-couche-sur-variante/1",
+  // Décision du 25.12.2026, même document.
+  "emprise-couche-sur-variante/2",
+  "seuil-emprise-couche-sur-variante/2",
 ]);
 
 const memeRevision = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
@@ -73,7 +76,10 @@ async function lireMesure(
   admises: ReadonlySet<string>,
 ): Promise<Mesure | MotifCritere> {
   const cible = coucheDuCritere(definition);
-  if (!cible || !admises.has(METHODE)) return "methode_indisponible";
+  const revision = revisionDeMesure(definition);
+  if (!cible || !revision) return "methode_indisponible";
+  const { methode, mesure: lecture } = lecturesVariante(revision, etudeId);
+  if (!admises.has(methode)) return "methode_indisponible";
   if (!perimetre) return "resultat_introuvable";
   const [ligne] = await requete<LigneMesure>(`
     SELECT r.id, r.version_id, r.empreinte, r.resultat, encode(sha256(ST_AsBinary(v.emprise_couverte, 'NDR')), 'hex') AS emprise
@@ -83,16 +89,16 @@ async function lireMesure(
        AND z.revision = $5 AND r.zone_revision BETWEEN coalesce(z.revision_geometrie, z.revision) AND z.revision
        AND r.variante_id = $6 AND r.variante_revision = $7 AND r.couche_id = $8 AND r.empreinte = $9
      ORDER BY r.revision DESC, r.enregistre_le DESC, r.id LIMIT 1`,
-  [etudeId, utilisateur, METHODE, perimetre.id, perimetre.revision, variante.id, variante.revision, cible.id, cible.empreinte], ex);
+  [etudeId, utilisateur, methode, perimetre.id, perimetre.revision, variante.id, variante.revision, cible.id, cible.empreinte], ex);
   if (!ligne) return "resultat_introuvable";
 
   const calcul = await calculerRatioVariante(ex, utilisateur, {
     perimetre, variante, couche: { id: cible.id, versionId: ligne.version_id, empreinte: ligne.empreinte },
-  });
+  }, lecture);
   if (calcul.statut !== 200) return "zoneId" in calcul && calcul.zoneId ? "revision_incompatible" : MOTIFS_CALCUL[calcul.statut];
   const { mesure: refaite, couche } = calcul;
   if (refaite.etat !== "mesure") return refaite.motif === "denominateur" ? "denominateur_invalide" : "donnee_non_qualifiee";
-  const enregistree = mesureDeVariante(ligne.resultat);
+  const enregistree = mesureDeVariante(ligne.resultat, revision);
   if (!enregistree || !reproduit(refaite, enregistree)) return "donnee_non_qualifiee";
   // Une lacune de la source ne se lit pas comme une absence : seule une zone d'étude entièrement renseignée départage.
   if (refaite.couverture !== 1 || enregistree.couverture !== 1 || ligne.emprise === null) return "couverture_insuffisante";
@@ -109,13 +115,25 @@ async function lireMesure(
     },
     base: {
       perimetre: enReference(perimetre),
-      repere: { id: definitionRatioSpatial.repere, revision: METHODE },
+      repere: { id: definitionRatioSpatial.repere, revision: methode },
       periode: { id: `${version}/periode`, revision: periode },
-      methode: METHODE_RATIO_VARIANTE, parametres: { couche: cible.id }, resolution: null,
+      methode: methodeRatioVariante(revision), parametres: { couche: cible.id }, resolution: null,
       couverture: { emprise: { id: `${version}/emprise-couverte`, revision: ligne.emprise }, proportion: 1 },
       sources, nature: "derived",
     },
   };
+}
+
+/** L'étude garde ce contour, et un critère ou une contrainte admis le lit à la révision 2 de la mesure. */
+async function contourConserve(
+  ex: Executeur, etudeId: string, zone: Zone, intention: IntentionComparaison, admises: ReadonlySet<string>,
+): Promise<boolean> {
+  const lisible = [...intention.criteres, ...intention.contraintes].some(({ definition }) => {
+    const revision = definition && revisionDeMesure(definition);
+    return revision ? lecturesVariante(revision, etudeId).mesure !== undefined && admises.has(lecturesVariante(revision, etudeId).methode) : false;
+  });
+  return lisible && revisionDeZone(zone.revision)
+    && (await requete(SQL_CONTOUR_CONSERVE, [etudeId, zone.id, zone.revision], ex)).length > 0;
 }
 
 async function capturer(
@@ -127,13 +145,17 @@ async function capturer(
   const perimetre = zoneEtudeStudio05(contexte.configuration);
   const preuves: PreuvesComparaison = [];
   for (const choix of intention.variantes) {
-    const [zone] = await requete<Zone & { nom: string }>(
+    const [courante] = await requete<Zone & { nom: string }>(
       "SELECT id, revision, nom FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
       [choix.scenario.id, espace], ex);
     // Sans zone active, la variante reste sans preuve : l'évaluation donne « définition introuvable ».
-    if (!zone) continue;
+    if (!courante) continue;
+    // Une révision passée se compare si l'étude en garde le contour ; seule la révision 2 de la mesure sait alors la lire.
+    const zone = { ...courante, revision: Number(choix.scenario.revision) };
+    const conservee = zone.revision !== courante.revision;
     const attendue = choixDeVariante(zone);
-    if (!memeRevision(choix.scenario, attendue.scenario) || !memeRevision(choix.definition, attendue.definition)) {
+    if (!memeRevision(choix.scenario, attendue.scenario) || !memeRevision(choix.definition, attendue.definition)
+        || (conservee && !await contourConserve(ex, contexte.etudeId, zone, intention, admises))) {
       preuves.push({ ...choix, etat: "non_evaluee", motif: "revision_incompatible" });
       continue;
     }
@@ -154,17 +176,27 @@ async function capturer(
         : { critereId, definition, ...mesure });
     }
     const contraintes: PreuveContrainteComparaison[] = [];
-    for (const { id: contrainteId, definition, controle } of intention.contraintes) {
-      // Le contrôle d'un seuil s'admet à part de sa mesure et ne couvre que ses comparateurs ; une règle documentaire n'a
-      // pas encore d'autorité.
-      const couverte = controle.type === "seuil" && admises.has(CONTROLE_SEUIL) && comparateurAdmis(controle.comparateur);
+    for (const contrainte of intention.contraintes) {
+      const { id: contrainteId, definition, controle } = contrainte;
+      if (estClause(contrainte)) {
+        // Le contact se lit sur la zone courante : une révision passée, même gardée avec l'étude, n'est pas examinée.
+        contraintes.push(perimetre && !conservee
+          ? await prouverClause(ex, utilisateur, espace, contexte.etudeId, enReference(perimetre), zone, contrainte)
+          : { contrainteId, definition, etat: "non_evaluee", motif: perimetre ? "revision_incompatible" : "resultat_introuvable" });
+        continue;
+      }
+      // Le contrôle d'un seuil s'admet à part de sa mesure et ne couvre que ses comparateurs ; une règle documentaire sans
+      // clause désignée n'a pas d'autorité.
+      const revision = revisionDeMesure(definition);
+      const lectures = revision && lecturesVariante(revision, contexte.etudeId);
+      const couverte = controle.type === "seuil" && lectures && admises.has(lectures.seuil) && comparateurAdmis(controle.comparateur);
       const mesure = couverte ? await lire(definition) : "methode_indisponible";
       if (typeof mesure === "string") {
         contraintes.push({ contrainteId, definition, etat: "non_evaluee", motif: mesure });
         continue;
       }
       const { valeur, unite, precision, preuve, base } = mesure;
-      const exacte = await lirePartCertaine(ex, espace, zone, coucheDuCritere(definition)!.id, mesure);
+      const exacte = await lirePartCertaine(ex, espace, zone, coucheDuCritere(definition)!.id, mesure, lectures ? lectures.bord : undefined);
       contraintes.push({
         contrainteId, definition, etat: "mesuree", valeur, unite, precision, ...(exacte === null ? {} : { exacte }),
         preuve, portee: base.perimetre,
@@ -191,25 +223,34 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
         ...preuve.contraintes.filter(c => c.etat === "mesuree").map(c => ({ ...c, perimetre: c.portee })),
       ];
       if (preuve.contraintes.some(c => c.etat === "mesuree" && c.exacte !== undefined && !partAccordee(c.exacte, c))) return false;
-      if (mesures.length === 0) return true;
+      const clauses = preuve.contraintes.flatMap(c => "preuve" in c && c.etat !== "mesuree" ? [c] : []);
+      if (mesures.length === 0 && clauses.length === 0) return true;
       const espace = await espacePersonnel(ex, utilisateur);
       if (!espace) return false;
+      const accordee = async (coucheId: string, source: RevisionEtude) => {
+        const couche = await coucheConsultable(espace, coucheId, ex);
+        if (!couche || couche["version_id"] !== source.id || couche["empreinte"] !== source.revision) return false;
+        const droits = lireDroits(couche["droits"]);
+        return usages.every(usage => verifierUsage(droits, usage).ok);
+      };
+      for (const { definition, preuve: { sources: [source] } } of clauses) {
+        const cible = coucheDeClause(definition);
+        if (!cible || !source || !await accordee(cible, source)) return false;
+      }
       for (const mesure of mesures) {
         const cible = coucheDuCritere(mesure.definition);
+        const revision = revisionDeMesure(mesure.definition);
         const [source] = mesure.preuve.sources;
-        if (!cible || !source) return false;
+        if (!cible || !revision || !source) return false;
         const [ligne] = await requete<{ resultat: ResultatEtude }>(`
           SELECT r.resultat FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id
            WHERE r.id::text = $1 AND e.utilisateur_id = $2 AND r.methode = $3 AND r.zone_id = $4 AND r.zone_revision <= $5::integer
              AND r.variante_id = $6 AND r.variante_revision::text = $7 AND r.couche_id = $8 AND r.version_id = $9 AND r.empreinte = $10`,
-        [mesure.preuve.resultat.id, utilisateur, METHODE, mesure.perimetre.id, mesure.perimetre.revision,
+        [mesure.preuve.resultat.id, utilisateur, nomMethodeRatio(revision), mesure.perimetre.id, mesure.perimetre.revision,
           preuve.scenario.id, preuve.scenario.revision, cible.id, source.id, source.revision], ex);
-        const lue = ligne && mesureDeVariante(ligne.resultat);
+        const lue = ligne && mesureDeVariante(ligne.resultat, revision);
         if (!lue || lue.pourcentage !== mesure.valeur || lue.precision !== mesure.precision) return false;
-        const couche = await coucheConsultable(espace, cible.id, ex);
-        if (!couche || couche["version_id"] !== source.id || couche["empreinte"] !== source.revision) return false;
-        const droits = lireDroits(couche["droits"]);
-        if (!usages.every(usage => verifierUsage(droits, usage).ok)) return false;
+        if (!await accordee(cible.id, source)) return false;
       }
       return true;
     },
