@@ -6,9 +6,12 @@ import type { CibleComparaison } from "./comparaison-client";
 export type ApercuDessine = Extract<ApercuVariantes, { etat: "dessine" }>;
 export type Traces = ApercuDessine["etude"];
 
-/** `null` : en cours de lecture ou illisible. L'aperçu illustre la comparaison ; son absence ne la bloque jamais. */
-export function useApercuVariantes(cible: CibleComparaison | null, actif: boolean): ApercuVariantes | null {
-  const [lu, setLu] = useState<{ cle: string; apercu: ApercuVariantes } | null>(null);
+/** `lecture` : réponse attendue ; `null` : rien à lire, ou illisible. */
+export type ApercuRecu = ApercuVariantes | "lecture" | null;
+
+/** L'aperçu illustre la comparaison ; son absence ne la bloque jamais. */
+export function useApercuVariantes(cible: CibleComparaison | null, actif: boolean): ApercuRecu {
+  const [lu, setLu] = useState<{ cle: string; apercu: ApercuVariantes | null } | null>(null);
   const cle = actif && cible ? `/studio05/api/studies/${encodeURIComponent(cible.id)}/versions/${cible.revision}/apercu-variantes` : null;
   useEffect(() => {
     // Rien n'est gardé d'une révision, d'un compte ou d'une ouverture à l'autre : les droits sont relus à chaque fois.
@@ -18,10 +21,11 @@ export function useApercuVariantes(cible: CibleComparaison | null, actif: boolea
     void apiRequest<unknown>(cle, { cache: "no-store", signal: controleur.signal }).then(valeur => {
       const apercu = ApercuVariantesSchema.parse(valeur);
       if (!controleur.signal.aborted) setLu({ cle, apercu });
-    }).catch(() => undefined);
+    }).catch(() => { if (!controleur.signal.aborted) setLu({ cle, apercu: null }); });
     return () => controleur.abort();
   }, [cle]);
-  return lu && lu.cle === cle ? lu.apercu : null;
+  if (!cle) return null;
+  return lu?.cle === cle ? lu.apercu : "lecture";
 }
 
 /** Tracé SVG dans le cadre commun, nord en haut. Un trou est un contour de plus : remplissage « evenodd ». */
