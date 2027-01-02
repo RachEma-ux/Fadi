@@ -25,7 +25,7 @@ export function SceneSoleil({ scene, vue, legende }: { scene: SceneSolaire; vue:
   const barre = dessin.metre === null ? null : longueurBarre(dessin.metre, l);
   const traits = [...new Set(dessin.traces.map(t => t.trait))].filter(t => LEGENDE[t]);
   return (
-    <figure className="as-scene">
+    <figure className="as-vue-soleil">
       <svg viewBox={`${x} ${y} ${l} ${h}`} role="img" aria-label={O.representation.replace("{0}", vue)}>
         {dessin.traces.map(({ trait, points }, i) => POINTS.includes(trait)
           ? <circle key={i} className={`as-trait-${trait}`} cx={points[0]![0]} cy={points[0]![1]} r={trait === "soleil" ? 5 : 3} />
