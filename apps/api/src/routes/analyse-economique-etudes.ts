@@ -17,7 +17,12 @@
  * une source de l'étude ; un programme n'est pas encore lisible et reste refusé.
  *
  *   GET  /donnees-retenues → { donnees } : données retenues dans GeoData, avec leur référence versionnée.
+ *   GET  /:id/mesures-recues → { recues } : mesures envoyées par Studio 05 (QA-29), publication et droits relus.
  *   GET  /population?q= → { jeux, unites, tronque } : population légale des unités nommées, à reprendre dans une étude (PLA-151).
+ *
+ * QA-29 : un poste peut porter la quantité d'une mesure reçue de Studio 05. À l'enregistrement, toute reprise nouvelle
+ * est relue dans la publication figée : lien, valeur, unité et droits ; une valeur envoyée par le navigateur qui n'est
+ * pas celle de la publication est refusée. Une reprise déjà enregistrée garde sa valeur si sa source est retirée.
  */
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Router, type Response } from "express";
@@ -27,6 +32,7 @@ import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { chercherPopulation, jeuxPopulation } from "../lib/geodata/demographie-publication.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
+import { MESSAGES_MESURE, mesuresRecues, refusFormeMesure, refusMesures } from "../lib/studio05-mesures-recues.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { identiteDeProjet } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -96,6 +102,8 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
   if (lu.etude.scenarios.some((s) => s.postes.some((p) => p.metre !== undefined))) {
     return { ok: false, statut: 422, code: "metre_origin_not_connected", message: "Le raccordement des métrés de la Planche n’est pas encore ouvert." };
   }
+  const lien = refusFormeMesure(lu.etude);
+  if (lien) return { ok: false, statut: 422, code: lien, message: MESSAGES_MESURE[lien] };
   if (valeurHorsSources(lu.etude)) {
     return { ok: false, statut: 422, code: "source_not_in_study", message: "Une valeur renvoie à une source qui n’est pas une source de l’étude." };
   }
@@ -230,6 +238,8 @@ studio06Router.post("/", async (req, res) => {
     if (!(await projetPermis(projet, utilisateur, "write", ex))) return { statut: "projet" as const };
     const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
     if (refus) return refus;
+    const mesure = await refusMesures(ex, utilisateur, null, lu.etude, []);
+    if (mesure) return { statut: "mesure" as const, code: mesure };
     const [nouvelle] = await requete<{ id: string }>(`
       INSERT INTO studio06_etudes (utilisateur_id, revision, creation_id, projet_id)
       VALUES ($1, 1, $2, $3) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
@@ -254,6 +264,7 @@ studio06Router.post("/", async (req, res) => {
     return rejeu ? { statut: 409 as const, etude: { id: rejeu.id, revision: rejeu.tete } } : { statut: 409 as const, etude: null };
   });
   if (resultat.statut === "projet") return refuserProjet(res);
+  if (resultat.statut === "mesure") return erreur(res, 422, resultat.code, MESSAGES_MESURE[resultat.code]);
   if (resultat.statut === 422) return refuserSources(res, resultat);
   if (resultat.statut === 409) {
     return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.", resultat.etude ?? undefined);
@@ -297,6 +308,16 @@ studio06Router.get("/:id", async (req, res) => {
 });
 studio06Router.get("/:id/versions/:revision", async (req, res) => {
   await lireRevision(res, req.user!.id, req.params.id, req.params.revision);
+});
+
+studio06Router.get("/:id/mesures-recues", async (req, res) => {
+  const { id } = req.params;
+  if (!idValide(id)) return introuvable(res);
+  const utilisateur = req.user!.id;
+  const [e] = await requete<{ projet_id: string | null }>(
+    "SELECT projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee", [id, utilisateur]);
+  if (!e || !(await projetPermis(e.projet_id, utilisateur, "read"))) return introuvable(res);
+  res.json({ recues: await transaction((ex) => mesuresRecues(ex, utilisateur, id)) });
 });
 
 studio06Router.put("/:id", async (req, res) => {
@@ -343,6 +364,10 @@ studio06Router.put("/:id", async (req, res) => {
     if (tete.revision !== expectedRevision || tete.revision === 2147483647) return { statut: 409 as const, revision: tete.revision };
     const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
     if (refus) return refus;
+    const [enregistree] = await requete<{ document: unknown }>(
+      "SELECT document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision = $2", [id, tete.revision], ex);
+    const mesure = await refusMesures(ex, utilisateur, id, lu.etude, enregistree ? [enregistree.document] : []);
+    if (mesure) return { statut: "mesure" as const, code: mesure };
     const revision = tete.revision + 1;
     if (tete.projet_id === null && projet !== null) await ex.query("UPDATE studio06_etudes SET projet_id = $2 WHERE id = $1", [id, projet]);
     await ex.query(
@@ -355,6 +380,7 @@ studio06Router.put("/:id", async (req, res) => {
   });
   if (resultat.statut === 404) return introuvable(res);
   if (resultat.statut === "projet") return refuserProjet(res);
+  if (resultat.statut === "mesure") return erreur(res, 422, resultat.code, MESSAGES_MESURE[resultat.code]);
   if (resultat.statut === 422) return refuserSources(res, resultat);
   if (resultat.statut === 409) {
     return erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.", { revision: resultat.revision });
@@ -411,6 +437,7 @@ studio06Router.post("/:id/versions/:revision/repartir", async (req, res) => {
     if (!lu.ok) return { statut: "refus" as const, lu };
     const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
     if (refus) return refus;
+    // Les mesures de Studio 05 citées par la révision choisie ont été vérifiées quand elle a été enregistrée.
     const revision = tete.revision + 1;
     await ex.query(
       "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document, reprise_de) VALUES ($1, $2, $3, $4::jsonb, $5)",

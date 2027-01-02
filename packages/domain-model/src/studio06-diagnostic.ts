@@ -9,6 +9,7 @@
  * chaîne d'étapes nommées, jamais une prévision de ventes (ECO-A12).
  */
 import { z } from "zod";
+import { uniteEnregistree } from "./studio06-unites.js";
 import { ETATS_NUMERIQUES, identifiant, texte, ValeurEconomiqueSchema, type ValeurEconomique } from "./studio06-valeur.js";
 
 /** Unité des taux d'étape de la demande potentielle : un pourcentage, rien d'autre. */
@@ -205,7 +206,7 @@ export function evaluerAgregation(d: DiagnosticTerritorial, a: Agregation): Resu
   const sansValeur = membres.filter((i) => !numerique(i.valeur)).map((i) => i.id);
   if (sansValeur.length) return refus("valeur-non-evaluee", sansValeur);
   const valeurs = membres.map((i) => i.valeur as Extract<ValeurEconomique, { valeur: number }>);
-  const unites = new Set(valeurs.map((v) => v.unite));
+  const unites = new Set(valeurs.map((v) => uniteEnregistree(v.unite)));
   if (unites.size > 1) return refus("unites-differentes", [...unites]);
   const unite = valeurs[0]!.unite;
   for (let x = 0; x < membres.length; x++)

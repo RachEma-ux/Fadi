@@ -14,6 +14,7 @@ import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
 import { ComparaisonEtude } from "./ComparaisonEtude";
 import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
+import { useMesuresRecues } from "./MesuresRecues";
 import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { apresPublication, champRedaction, redactionEnAttente, type RedactionPublication } from "./publication";
@@ -81,6 +82,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
     const panneau = document.getElementById(`studio-economie-panneau-${c.onglet}`);
     if (panneau && pointerChamp(panneau, c)) pointer.current = null;
   });
+  const mesures = useMesuresRecues(etude.ouverte?.id ?? null, etude.ouverte?.revision ?? null, onglet === "analyser");
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
@@ -228,7 +230,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
           sources={sourcesDuDocument(etude.sources)} actif={scenarioActif} />
         <EstimationEtude key={version} actif={scenarioActif} choisir={setScenarioActif} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
           date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
-          devise={devise} enregistres={etude.enregistres} />
+          devise={devise} enregistres={etude.enregistres} mesures={mesures} />
         <SourcesEconomiques diagnostic={etude.diagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>

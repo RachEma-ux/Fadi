@@ -1,5 +1,6 @@
 import { FORMAT_REFERENCE_SITE_ETUDE } from "@parcours/geodata-model";
 import type { ReferenceSiteEtude } from "./references-etude";
+import { versionDe } from "./NomsContexte";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 
 const roles = {
@@ -38,7 +39,7 @@ export function SiteRepris({ reference }: { reference: ReferenceSiteEtude }) {
           {perimetres.map(perimetre => (
             <li key={perimetre.id}>
               <strong>{roles[perimetre.role]}</strong>{" "}
-              <code>{perimetre.geometrie.type} / {perimetre.id} / {perimetre.revision}</code>{" "}
+              <span>{versionDe(perimetre.revision)}</span>{" "}
               <span translate="no">{perimetre.qualification}</span>{" "}
               <code>{perimetre.source.id} / {perimetre.source.revision}</code>
             </li>

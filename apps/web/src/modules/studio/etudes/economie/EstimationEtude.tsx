@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, valoriserScenario, type CategoriePoste, type EtudeEconomique, type PosteEconomique,
   type ScenarioEconomique, type SourceEconomique, type ValeurEconomique,
@@ -9,15 +9,17 @@ import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
-  posteDeSaisie, postesLiesMetre, postesNonEvalues, saisieDePoste, sansPoste, type EtatSaisi, type SaisiePoste, type SaisieValeur,
+  motifUniteDifferente, posteDeSaisie, postesLiesMetre, postesNonEvalues, saisieDePoste, sansPoste, type EtatSaisi, type SaisiePoste, type SaisieValeur,
 } from "./estimation";
 import { FluxEtude } from "./FluxEtude";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumePostes, resumeResultat } from "./resumes-sections";
+import { MesuresRecues, type useMesuresRecues } from "./MesuresRecues";
 import { useSection } from "./sections-etude";
+import { uniteAffichee } from "@parcours/domain-model";
 import { requalifierScenarios, sourceIndisponible, useIndisponibles } from "./requalification";
 import {
-  LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06, TEXTES_SECTIONS_STUDIO06,
+  LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06, TEXTES_MESURES_STUDIO06, TEXTES_SECTIONS_STUDIO06,
 } from "./messages";
 
 const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
@@ -32,10 +34,15 @@ export const ETATS_VALEUR: Record<ValeurEconomique["etat"], string> = {
   observee: M.observee, hypothese: M.hypothese, calculee: M.calculee, manquante: M.manquante,
   "non-applicable": M.etatNonApplicable, "non-accessible": M.nonAccessible,
 };
+/** Méthodes des mesures de Studio 05, en clair (QA-29). */
+const METHODES_STUDIO05: Readonly<Record<string, string | undefined>> = Object.fromEntries(
+  Object.entries(TEXTES_MESURES_STUDIO06[LANGUE].methodes).map(([id, nom]) => [`studio05.${id}`, nom]));
 const SEP = LANGUE === "fr" ? " : " : ": ";
 
 /** Motif d'une valeur absente ou méthode d'une valeur calculée, données de l'auteur hors traduction. */
 export function MotifValeur({ v }: { v: ValeurEconomique }) {
+  const mesuree = v.etat === "calculee" ? METHODES_STUDIO05[v.methode] : undefined;
+  if (mesuree) return <small data-studio-valeur-methode translate="no">{mesuree}</small>;
   if (v.etat === "calculee") return <small data-studio-valeur-methode><span>{M.methodeCalcul}</span><span translate="no">{SEP}{v.methode}</span></small>;
   if ("motif" in v) return <small data-studio-valeur-motif><span>{M.motif}</span><span translate="no">{SEP}{v.motif}</span></small>;
   return null;
@@ -49,20 +56,26 @@ export function Valeur({ v }: { v: ValeurEconomique }) {
   const indisponible = sourceIndisponible(v, useIndisponibles());
   if (indisponible !== null && "valeur" in v) return (
     <>
-      <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span><br />
+      <span translate="no">{NOMBRE.format(v.valeur)} {uniteAffichee(v.unite)}</span><br />
       <span className="studio-economie-etat" data-etat="non-accessible" data-studio-source-indisponible>{M.sourceIndisponible}</span>
       <br /><small>{indisponible}</small>
     </>
   );
   return (
     <>
-      {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>}
+      {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {uniteAffichee(v.unite)}</span>}
       {"valeur" in v && <br />}
       <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
       {/* Revue D #881 : méthode ou motif lisibles sans éditer, pour chaque valeur du poste. */}
       {(v.etat === "calculee" || "motif" in v) && <><br /><MotifValeur v={v} /></>}
     </>
   );
+}
+
+/** QA-29 : publication exacte d'où vient la quantité d'un poste. */
+function LienMesure({ p }: { p: PosteEconomique }) {
+  const { publication, mesure } = p.mesure!;
+  return <small className="studio-economie-motif" translate="no" data-studio-poste-mesure={p.id}>{gabarit(TEXTES_MESURES_STUDIO06[LANGUE].lien, publication.etude, publication.revision, mesure.rang)}</small>;
 }
 
 function couvertureAffichee(p: PosteEconomique, libelles: ReadonlyMap<string, string>): string {
@@ -87,7 +100,7 @@ export function ChampValeur({ titre, valeur, modifier, sources, forfait = false,
       <fieldset className="studio-economie-valeur" data-studio-valeur-conservee={v.etat}>
         <legend>{titre}</legend>
         <p className="studio-economie-large">
-          {"valeur" in v && <><span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>{" "}</>}
+          {"valeur" in v && <><span translate="no">{NOMBRE.format(v.valeur)} {uniteAffichee(v.unite)}</span>{" "}</>}
           <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
           <br /><MotifValeur v={v} />
         </p>
@@ -195,8 +208,11 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
   const [s, modifier] = useState(initiale);
   const [motif, setMotif] = useState<string | null>(null);
   useBrouillon(useModifieeDepuis(s.id, s), "analyser", "analyser-postes", "[data-studio-poste-formulaire]");
+  // Connu avant le clic : le bouton est inactif, le motif au-dessus de lui.
+  const unites = motifUniteDifferente(s, LANGUE);
+  const idUnites = useId();
   const valider = () => {
-    const r = posteDeSaisie(s, sources);
+    const r = posteDeSaisie(s, sources, LANGUE);
     if (!r.ok) { setMotif(r.motif); return; }
     appliquer(r.poste);
   };
@@ -269,10 +285,11 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
         )}
       </div>
       <Echeancier s={s} modifier={modifier} />
-      {motif && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-poste-motif>{motif}</p>}
+      {unites ? <p className="studio-economie-message" data-ton="erreur" role="status" id={idUnites} translate="no" data-studio-poste-unites>{unites}</p>
+        : motif && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-poste-motif>{motif}</p>}
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" onClick={valider} data-studio-poste-appliquer>{M.appliquer}</button>
-        <button type="button" onClick={annuler}>{M.annuler}</button>
+        <button type="button" className="studio-bouton-principal" disabled={unites !== null} aria-describedby={unites ? idUnites : undefined} onClick={valider} data-studio-poste-appliquer>{M.appliquer}</button>
+        <button type="button" data-contexte="formulaire" onClick={annuler}>{M.annuler}</button>
       </div>
     </section>
   );
@@ -305,7 +322,7 @@ function Provenance({ v }: { v: ValeurEconomique }) {
 function ValeurDetail({ v }: { v: ValeurEconomique }) {
   return (
     <dd>
-      {"valeur" in v ? <strong translate="no">{NOMBRE.format(v.valeur)} {v.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
+      {"valeur" in v ? <strong translate="no">{NOMBRE.format(v.valeur)} {uniteAffichee(v.unite)}</strong> : <strong>{M.nonEvaluee}</strong>}
       <small data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</small>
       <Provenance v={v} />
     </dd>
@@ -375,7 +392,7 @@ export function BarreScenarios({ scenarios, actif, choisir, ajouter }: {
   );
 }
 
-export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null, enregistres = [], actif: actifPage, choisir }: {
+export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null, enregistres = [], actif: actifPage, choisir, mesures }: {
   scenarios: readonly ScenarioEconomique[];
   /** Scénario affiché, tenu par la page avec sa barre ; absent : la section tient le sien et montre la barre. */
   actif?: string | null;
@@ -389,6 +406,8 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   pas?: "mois" | "annee" | null;
   horizon?: number | null;
   date?: string | null;
+  /** QA-29 : mesures reçues de Studio 05, tenues par la page ; absentes : la section n'existe pas. */
+  mesures?: ReturnType<typeof useMesuresRecues>;
 }) {
   const indisponibles = useIndisponibles();
   const [interne, setInterne] = useState<string | null>(null);
@@ -449,6 +468,8 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   const ligneOrigine = posteOrigine ? lignes.get(posteOrigine.id) : undefined;
   return (
     <>
+      {mesures && <MesuresRecues recues={mesures.recues} relire={mesures.relire} scenarios={scenarios} scenario={scenario} occupe={edition?.saisie.id ?? null}
+        changer={(id, f) => modifier((c) => c.map((s) => (s.id === id ? f(s) : s)))} nombre={NOMBRE.format} etats={ETATS_VALEUR} />}
       <section className="studio-economie-bloc studio-economie-pliable" data-studio-estimation data-etat="scenarios">
         <SectionPliee titre={M.titre} resume={rPostes.texte} ton={rPostes.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionPostes}>
         <p>{M.intro}</p>
@@ -485,7 +506,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
                     <tr key={p.id} data-studio-poste={p.id} data-etat={a?.etat}>
                       <td><Etiquette texte={M.colPoste} /><strong translate="no">{p.libelle}</strong></td>
                       <td><Etiquette texte={M.colCategorie} />{CATEGORIES[p.categorie]}</td>
-                      <td><Etiquette texte={M.colQuantite} />{val.mode === "unitaire" ? <Valeur v={val.quantite} /> : <>{M.forfait}<br /><Valeur v={val.montant} /></>}</td>
+                      <td><Etiquette texte={M.colQuantite} />{val.mode === "unitaire" ? <><Valeur v={val.quantite} />{p.mesure && <LienMesure p={p} />}</> : <>{M.forfait}<br /><Valeur v={val.montant} /></>}</td>
                       <td><Etiquette texte={M.colPrix} />{val.mode === "unitaire" ? <Valeur v={val.prixUnitaire} /> : null}</td>
                       <td data-studio-poste-montant>
                         <Etiquette texte={MONTANT} />

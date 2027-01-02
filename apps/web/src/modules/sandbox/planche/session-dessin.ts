@@ -13,6 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
+import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { corpsJson } from "./corps-compresse";
 import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, MAX_OPERATIONS_SESSION_DESSIN, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
@@ -239,9 +240,11 @@ export class ApiSessionsDessin {
   }
 
   async ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
+    // Relevé avant la compression : la session s'ouvre pour le compte qui l'a demandée.
+    const signal = signalDuCompte();
     // L'annonce que l'hôte a sous les yeux part avec le dessin : sans elle, le serveur ne garde aucune position.
     const position = positionPartagee(c.modele);
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", ...(await corpsJson(JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }))) });
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", ...(await corpsJson(JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }))), signal });
   }
 
   async lire(projet: string, id: string, depuis?: number) {

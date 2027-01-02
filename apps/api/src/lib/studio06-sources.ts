@@ -9,7 +9,8 @@
  */
 import { lireDroits, verifierUsage, type DroitsVersion, type Usage } from "@parcours/geodata-model";
 import type { SourceEconomique } from "@parcours/domain-model";
-import { espacePersonnel, requete, VERSION_CONSULTABLE, type Executeur } from "./geodata/acces.js";
+import { USAGES_TRANSMISSION } from "./decision-transmission.js";
+import { requete, VERSION_CONSULTABLE, type Executeur } from "./geodata/acces.js";
 import { lireRetenues, type EtatRetenue, type MotifRetenue } from "./geodata/source-retenues.js";
 import { attributionAvecMentions } from "./geodata/mentions-licence.js";
 
@@ -45,18 +46,20 @@ export async function lireSourcesEtude(
   usage: Usage,
 ): Promise<SourceEtudeLue[]> {
   if (sources.length === 0) return [];
-  const espace = await espacePersonnel(utilisateur, ex);
+  // Verrou de partage en écriture seulement : le Portfolio relit les droits en transaction READ ONLY, où FOR SHARE est
+  // interdit ; pour la même raison, l'espace personnel est lu, jamais créé ici.
+  const [mode] = await requete<{ lecture: string }>("SELECT current_setting('transaction_read_only') AS lecture", [], ex);
   const lignes = await requete<Record<string, unknown>>(`
     SELECT v.id, v.empreinte, v.libelle, v.periode, v.licence, v.attribution, v.droits, v.etat,
            s.producteur, c.titre,
-           (v.espace_id IS NULL OR v.espace_id = $1) AS dans_portee,
-           ${VERSION_CONSULTABLE("v", "$1")} AS consultable
+           (v.espace_id IS NULL OR v.espace_id IS NOT DISTINCT FROM e.id) AS dans_portee,
+           ${VERSION_CONSULTABLE("v", "e.id")} AS consultable
       FROM geodata_versions v
       JOIN geodata_sources s ON s.id = v.source_id
+      LEFT JOIN geodata_espaces e ON e.proprietaire_id = $1 AND e.type = 'personnel'
       LEFT JOIN LATERAL (SELECT titre FROM geodata_couches WHERE version_id = v.id ORDER BY id LIMIT 1) c ON true
      WHERE v.id = ANY($2::text[])
-     ORDER BY v.id
-     FOR SHARE OF v`, [espace.id, sources.map((s) => s.id)], ex);
+     ORDER BY v.id${mode?.lecture === "on" ? "" : "\n     FOR SHARE OF v"}`, [utilisateur, sources.map((s) => s.id)], ex);
   const parId = new Map(lignes.map((l) => [String(l["id"]), l]));
   return sources.map((source): SourceEtudeLue => {
     const vide = {
@@ -76,6 +79,15 @@ export async function lireSourcesEtude(
     if (!verifierUsage(droits, usage).ok) return { ...lue, disponible: false, motif: "usage_refuse", usage };
     return { ...lue, disponible: true, motif: null, usage: null };
   });
+}
+
+/** Sources qui interdisent la transmission, avec leur motif ; vide si toutes la permettent. */
+export async function sourcesNonTransmissibles(ex: Executeur, demandeur: string, sources: readonly SourceEconomique[]): Promise<SourceEtudeLue[]> {
+  for (const usage of USAGES_TRANSMISSION) {
+    const refusees = (await lireSourcesEtude(ex, demandeur, sources, usage)).filter((s) => !s.disponible);
+    if (refusees.length) return refusees;
+  }
+  return [];
 }
 
 export interface DonneeRetenue {

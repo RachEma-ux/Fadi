@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { changerModeEtVue } from "./lib-studio05-presentation.mjs";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -32,10 +34,12 @@ try {
     });
     const sources = [{ source: "Offre scolaire", producteur: "Producteur de recette", version: "v-equip-1", periode: "2025", empreinte: "abc123" }];
     const offre = { nom: "École de recette", categorie: "école", portee: "primaire", horaires: null, accessibilite: "Rampe d’accès" };
+    const vides = { ...offre, horaires: "", accessibilite: "   " };
     let params;
     await page.route("**/geodata/api/studio05/mobilite", r => {
       params = r.request().postDataJSON();
       if (params.code === "refuse") return r.fulfill({ status: 403, json: { motif: "usage-refuse" } });
+      if (params.code === "vides") return r.fulfill({ json: { methode: "offre", versionMethode: 1, offre: vides, sources } });
       if (params.methode === "offre") return r.fulfill({ json: { methode: "offre", versionMethode: 1, offre, sources } });
       if (params.methode === "directe") return r.fulfill({ json: { methode: "directe", versionMethode: 1, offre, sources, valeur: 155.4, unite: "m" } });
       if (params.depart === "B") return r.fulfill({ json: { methode: params.methode, versionMethode: 1, offre, sources, mode: params.mode, motif: "depart-non-autorise" } });
@@ -57,9 +61,7 @@ try {
     await page.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=analyser");
     const studio = page.locator(".analyse-sites");
     const ouvrir = async nom => {
-      const bascule = studio.locator(".as-familles-bascule");
-      if (await bascule.isVisible() && await bascule.getAttribute("aria-expanded") === "false") await bascule.click();
-      await studio.locator("#as-liste-familles").getByRole("button", { name: nom }).click();
+      await (await listeFamilles(studio)).getByRole("button", { name: nom }).click();
     };
     const capture = async nom => {
       if (!OUT) return;
@@ -86,6 +88,7 @@ try {
     assert.equal(await resume(trajet, "Isochrones").textContent(), "Non évalué");
     await capture("mobilite-pliee");
     await deplier(trajet, "Paramètres du calcul");
+    assert.equal(await trajet.getByRole("button", { name: "Calculer le trajet", exact: true }).locator('svg[data-tabler-icon="route"]').count(), 1);
     await deplier(trajet, "Résultat");
     await deplier(trajet, "Isochrones");
     const couches = trajet.getByLabel("Couche d’équipements");
@@ -93,14 +96,34 @@ try {
     assert.deepEqual(await couches.locator("option").allTextContents(), ["Équipements scolaires · 2025"]);
     await trajet.getByText("Non évalué : aucune méthode surfacique qualifiée.", { exact: true }).waitFor();
     await trajet.getByLabel("Code de l’équipement").fill("001");
-    await trajet.getByLabel("Longitude WGS 84 (°)").fill("6.63");
+    // Virgule ou point ; illisible ou hors du globe, le seul champ en cause le dit et rien ne part.
+    const longitude = trajet.locator('input[name="lon"]'), latitude = trajet.locator('input[name="lat"]');
+    await longitude.fill("6,6,3");
     await trajet.getByLabel("Latitude WGS 84 (°)").fill("46.52");
+    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
+    await trajet.getByRole("alert").filter({ hasText: /^Écrivez un nombre\.$/ }).waitFor();
+    // Le motif décrit le champ ; il n'entre pas dans son nom, il ne se lit donc qu'une fois.
+    assert.equal(await trajet.getByRole("textbox", { name: "Longitude WGS 84 (°)", exact: true }).count(), 1);
+    assert.deepEqual([await longitude.getAttribute("aria-invalid"), await latitude.getAttribute("aria-invalid")], ["true", null]);
+    await capture("mobilite-illisible");
+    await longitude.fill("186,63");
+    assert.equal(await trajet.getByRole("alert").count(), 0);
+    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
+    await trajet.getByRole("alert").filter({ hasText: /^Longitude entre -180 et 180\.$/ }).waitFor();
+    assert.equal(params, undefined);
+    await longitude.fill("6,63");
     await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
     await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
     assert.match(await resume(trajet, "Résultat").textContent(), /^155[.,]4 m$/);
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "directe", lon: 6.63, lat: 46.52 });
     await trajet.getByText("abc123", { exact: true }).waitFor();
     await capture("mobilite-directe");
+    // L16-5.2 : changer le mode ou la vue ne lance aucun calcul et garde le résultat affiché.
+    const calculsMobilite = () => requetes.filter(({ chemin, methode }) => chemin === "/geodata/api/studio05/mobilite" && methode === "POST").length;
+    const calculsAvantPresentation = calculsMobilite();
+    await changerModeEtVue(studio);
+    await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
+    assert.equal(calculsMobilite(), calculsAvantPresentation, "changer le mode ou la vue ne relance aucun calcul de mobilité");
 
     // Sur réseau sans site du contexte : départ non évalué, calcul impossible (le serveur contrôle le nœud contre le site).
     await trajet.getByLabel("Méthode de déplacement").selectOption("temps-reseau");
@@ -122,6 +145,7 @@ try {
     await deplier(trajet, "Résultat");
     await trajet.getByText("Point de départ : site du contexte de l’étude", { exact: true }).waitFor();
     assert.equal(await trajet.getByLabel("Longitude WGS 84 (°)").count(), 0);
+    await trajet.getByText("46,5197 ; 6,6323", { exact: true }).waitFor();
     await trajet.getByLabel("Code de l’équipement").fill("001");
     await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
     await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
@@ -168,6 +192,12 @@ try {
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "offre" });
     assert.equal(await resume(offreArticle, "Résultat").textContent(), "École de recette");
     await capture("mobilite-offre");
+    assert.equal(await offreArticle.getByRole("button", { name: "Consulter l’offre", exact: true }).locator('svg[data-tabler-icon="list-details"]').count(), 1);
+    // Champs vides ou faits d'espaces : « Non documenté », jamais une case blanche.
+    await offreArticle.getByLabel("Code de l’équipement").fill("vides");
+    await offreArticle.getByRole("button", { name: "Consulter l’offre" }).click();
+    await resultat(offreArticle, "Accessibilité déclarée").filter({ hasText: /^Non documenté$/ }).waitFor();
+    assert.equal(await resultat(offreArticle, "Horaires").textContent(), "Non documenté");
     await offreArticle.getByLabel("Code de l’équipement").fill("refuse");
     await offreArticle.getByRole("button", { name: "Consulter l’offre" }).click();
     await offreArticle.getByText("Les droits de calcul de la source sont insuffisants.", { exact: true }).waitFor();

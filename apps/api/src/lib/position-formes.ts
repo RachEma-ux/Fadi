@@ -29,7 +29,7 @@ export interface Forme {
  * la zone dans GeoData.
  */
 export const RETIRES = mots(`
-  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement
+  address adresse altitude altitudeZero bbox bounds commune contourMontre coordinates declination declinationSource emplacement
   empreinteGeoData empriseCouverte
   fuseau geographic georeference georeferencement lat latitude lieu localisation lon longitude parcelNumber
   parcoursPresentation referenceGeoData sourceFile sourceFilename zoneId zoningGeographic
@@ -185,7 +185,15 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/portfolio/versions/:numero",
       "POST /projects/:projectId/portfolio/versions",
     ],
-    champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneRevision"),
+    champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneNonMontree zoneRevision"),
+  },
+  "etudes-recues.ts": {
+    routes: ["GET /projects/:projectId/etudes-recues/:studyId"],
+    champs: mots("auteur etude nom nommee question recueLe recues retireeLe revision revisionPubliee sansAcces suspendue variante"),
+  },
+  "limite-emprise.ts": {
+    routes: ["GET /projects/:projectId/limite-emprise"],
+    champs: mots("dateDocument documentNom etudeNom limite precedente publication publieLe reprenable valeurM2"),
   },
   "project-planning.ts": {
     routes: [
@@ -1002,7 +1010,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       absoluteExpiresAt accepted accountExists adminEnabled atelierRevision auditLog cancelled changed comments
-      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family geodataLastAdmin ip lastLoginAt
+      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries expiree exportedAt family geodataLastAdmin ip lastLoginAt
       lastSeenAt locale memberships metadata mfaEnabled mfaRequired mfaVerified nextCursor notificationPreferences
       openObservations openTasks organizationJobTitle organizationName organizationRole otpauthUri passwordChangedAt
       payloadHash pendingWork platformRole projectsOwned qrSvg recoveryCodes recoveryCodesRemaining refusal required

@@ -129,8 +129,16 @@ const TABLES_SQL_SEULEMENT = [
   "public.studio05_representations", "public.studio05_resultats",
   // ASP, Comparer, lot A (migration 0133) : contours copiés avec une comparaison enregistrée.
   "public.studio05_contours",
+  // ASP-L16-1 (migration 0139) : révisions figées du catalogue de sources du globe.
+  "public.studio05_catalogues",
   // ASP-L14b (migration 0117) : publications figées ; ASP-L14c (0118) : décisions K5.
   "public.studio05_publications", "public.studio05_decisions_k5",
+  // QA-29 (migration 0142) : reçus des envois vers Studio 06.
+  "public.studio05_envois",
+  // Migration 0159 : remises pour consultation vers Sandbox et Dessin.
+  "public.studio05_remises",
+  // E90 (migration 0199) : forme de la zone d’étude montrée avec une publication, au choix de son auteur.
+  "public.studio05_publications_formes",
   // ASP-L11 (migration 0125) : reçus figés des scénarios Sandbox et Dessin rattachés à une révision d’étude.
   "public.studio05_scenarios",
   // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables ; ECO-L08b (0113) : publications figées ; ECO-L08b-2 (0114) : décisions K5.

@@ -14,11 +14,14 @@ import { sql } from "drizzle-orm";
 import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import {
   lireEtudeEconomique, publierRapport,
-  type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationEconomique, type RapportEconomique, type ReferenceK5,
+  type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type EtudeEconomique, type PublicationEconomique, type RapportEconomique, type ReferenceK5,
   type SourceEconomique,
 } from "@parcours/domain-model";
 import { empreinteSha256 } from "../routes/analyse-economique-publications.js";
-import { VERSION_CONSULTABLE } from "./geodata/acces.js";
+import { USAGES_TRANSMISSION } from "./decision-transmission.js";
+import { executeurDeTransaction } from "./executeur-transaction.js";
+import { VERSION_CONSULTABLE, type Executeur } from "./geodata/acces.js";
+import { refusTransmissionMesures } from "./studio05-mesures-recues.js";
 import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import type { Tx } from "./step-rows.js";
 import type { AutoritePortfolio, ContextePortfolio, IdentitePortfolio } from "./transmission-studio-parcours.js";
@@ -51,7 +54,7 @@ async function decisionDuDossier(tx: Tx, c: ContextePortfolio, id: IdentitePortf
 }
 
 /** Publication figée relue et revérifiée (empreinte du contenu canonique), sans recalcul. */
-async function publicationFigee(tx: Tx, publication: string): Promise<{ id: string; publication: PublicationEconomique; projet: string | null } | null> {
+async function publicationFigee(tx: Tx, publication: string): Promise<{ id: string; publication: PublicationEconomique; projet: string | null; etude: EtudeEconomique } | null> {
   const [l] = await lignes<LignePublication>(tx, sql`
     SELECT p.etude_id, p.empreinte, p.rapport, v.document, e.projet_id
       FROM studio06_publications p
@@ -62,7 +65,7 @@ async function publicationFigee(tx: Tx, publication: string): Promise<{ id: stri
   const lu = lireEtudeEconomique(l.document);
   if (!lu.ok) return null;
   const fige = publierRapport(lu.etude, l.rapport, String(l.etude_id), l.empreinte, empreinteSha256);
-  return fige.ok ? { id: publication, publication: fige.publication, projet: l.projet_id } : null;
+  return fige.ok ? { id: publication, publication: fige.publication, projet: l.projet_id, etude: lu.etude } : null;
 }
 
 async function peutLire(tx: Tx, projet: string, compte: string): Promise<boolean> {
@@ -72,7 +75,7 @@ async function peutLire(tx: Tx, projet: string, compte: string): Promise<boolean
 
 /**
  * Revue D #881 (concept §9) : les sources du rapport sont-elles encore utilisables par le demandeur (version publiée,
- * même empreinte, dans sa portée, consultable, usage « consultation » permis) ? Lecture sans verrou propre, quel que
+ * même empreinte, dans sa portée, consultable, usages de transmission permis : consultation et export) ? Lecture sans verrou propre, quel que
  * soit l'appelant : les GET Portfolio lisent en transaction READ ONLY (FOR SHARE y est interdit) ; POST /versions
  * l'appelle dans sa transaction d'écriture, après ses propres verrous (projet, accès, décision). Une source retirée ou refusée requalifie la remise : la référence n'est plus
  * servie et le Portfolio la signale « source indisponible ». Fragment SQL constant (`VERSION_CONSULTABLE`), le compte et
@@ -87,7 +90,8 @@ async function sourcesUtilisables(tx: Tx, compte: string, sources: readonly Sour
         LEFT JOIN geodata_espaces e ON e.proprietaire_id = ${compte} AND e.type = 'personnel'
        WHERE v.id = ${source.id}`);
     if (!v || !v.dans_portee || v.empreinte !== source.revision || !v.consultable) return false;
-    if (!verifierUsage(lireDroits(v.droits), "consultation").ok) return false;
+    const droits = lireDroits(v.droits);
+    if (!USAGES_TRANSMISSION.every((usage) => verifierUsage(droits, usage).ok)) return false;
   }
   return true;
 }
@@ -105,7 +109,9 @@ async function droitsDecision(tx: Tx, d: LigneDecision, lecteur: string): Promis
     if ("ref" in r) return r.empreinte === p.publication.empreinte ? structuredClone(r) : null;
     return p.publication.rapport.conclusion === r.texte && empreinteSha256(r.texte) === r.empreinte ? structuredClone(r) : null;
   };
-  const sources = p !== null && (await sourcesUtilisables(tx, d.demandeur_id, p.publication.rapport.sources));
+  const sources = p !== null && (await sourcesUtilisables(tx, d.demandeur_id, p.publication.rapport.sources))
+    // QA-29 : les mesures de Studio 05 citées par les scénarios publiés suivent la même règle.
+    && await refusTransmissionMesures(executeurDeTransaction(tx) as Executeur, d.demandeur_id, p.etude, p.publication.rapport.scenarios.map((s) => s.id)) === null;
   const auteur = relire(sources && (await peutLire(tx, d.projet_id, d.demandeur_id)));
   const destinataire = relire(sources && (await peutLire(tx, d.projet_id, lecteur)));
   return { auteur, destinataire };

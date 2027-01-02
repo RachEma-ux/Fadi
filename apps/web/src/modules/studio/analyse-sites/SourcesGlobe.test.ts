@@ -13,4 +13,8 @@ describe("Catalogue actif de Studio 05 : une lecture à l'ouverture de l'onglet"
       expect(reprendreLectureCatalogue(1, e)).toBe(false);
     }
   });
+
+  it("429 qui donne un délai : aucune reprise avant ce délai", () => {
+    expect(reprendreLectureCatalogue(0, new ApiError(429, "http_429", "x", null, 30))).toBe(false);
+  });
 });

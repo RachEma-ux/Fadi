@@ -47,7 +47,7 @@ function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", c
   query.mockImplementation(async (sql: string, args: unknown[] = []) => {
     if (sql.includes("distanceBord")) return { rows: [BORDS[String(args[1])] ?? { refuses: 0, distance: 0, contenue: false, distanceBord: 0 }] };
     if (sql.includes("geodata_espaces")) return { rows: [{ id: "esp" }] };
-    if (sql.includes("geodata_zones")) {
+    if (sql.includes("FROM geodata_zones")) {
       const id = String(args[0]);
       return { rows: zones[id] ? [{ id, revision: zones[id], nom: `Variante ${id}` }] : [] };
     }

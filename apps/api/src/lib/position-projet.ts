@@ -525,15 +525,22 @@ const sansTexteSitue = <T>(v: T, connues: readonly Origine[], cle = ""): T => (t
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
 /** Rubriques d'un rapport de Studio 05 ou 06 servies sans le site, textes relus. Une rubrique ajoutée plus tard se déclare ici, ou reste chez l'auteur. */
 const RUBRIQUES_RAPPORT = [
-  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit",
+  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit", "resultats",
   "question", "perimetre", "usage", "conventions", "methodes", "scenarios", "comparaison",
 ] as const satisfies readonly (keyof RapportSite | keyof RapportEconomique)[];
 /** Rubriques servies sous une autre forme, ou jamais. */
-type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite";
+type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite" | "zoneEtude" | "limiteEmprise";
 /** Une rubrique nouvelle d'un rapport doit être classée : ce type cesse sinon d'être `never`. */
 export type RubriqueNonClassee = Exclude<keyof RapportSite | keyof RapportEconomique, (typeof RUBRIQUES_RAPPORT)[number] | RubriqueReduite>;
 const CADRE_SERVI = ["nom", "question", "phase", "scenario"] as const satisfies readonly (keyof RapportSite["cadre"])[];
 const prendre = (o: Json, champs: readonly string[]): Json => Object.fromEntries(champs.flatMap((c) => (c in o ? [[c, o[c]]] : [])));
+
+/** Limite d'emprise sans le nom de son document, libre et souvent parlant ; son empreinte suffit à le reconnaître. */
+function limiteSansNom(limite: unknown): Json {
+  if (!estObjet(limite) || !estObjet(limite["document"])) return {};
+  const document = { nom: NOM_MASQUE, ...prendre(limite["document"], ["empreinte"]) };
+  return { limiteEmprise: { ...prendre(limite, ["format", "valeurM2", "reference", "dateDocument"]), document } };
+}
 
 /**
  * Publication figée d'une étude, sans le site : de sa référence ne reste que le manifeste des lectures (celui des rapports
@@ -549,6 +556,7 @@ export function publicationSansSite<T extends { readonly rapport: object }>(publ
       ...prendre(rapport, RUBRIQUES_RAPPORT),
       ...("referenceSite" in rapport ? { referenceSite: manifesteDe(rapport["referenceSite"]) } : {}), ...("contexteSite" in rapport ? { contexteSite: null } : {}),
       ...(estObjet(rapport["zoneEtude"]) ? { zoneEtude: { nom: NOM_MASQUE, surfaceM2: rapport["zoneEtude"]["surfaceM2"] ?? null } } : {}),
+      ...limiteSansNom(rapport["limiteEmprise"]),
       ...(estObjet(rapport["cadre"]) ? { cadre: { ...prendre(rapport["cadre"], CADRE_SERVI), territoire: POSITION_MASQUEE } } : {}),
     },
   };

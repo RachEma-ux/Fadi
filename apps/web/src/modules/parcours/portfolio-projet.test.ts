@@ -92,6 +92,20 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     expect(html).not.toMatch(/<img|<canvas|portfolio-lien-source/);
   });
 
+  it("dit « réservé à l'auteur » à tout autre lecteur, sans titre, identifiant ni lien ; montre la zone d'étude par nom et surface", () => {
+    const html = lecture([{ ...publication, diagrammes: [{ reserve: "auteur" }], zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } }]);
+    expect(html).toContain(`<li data-portfolio-diagramme-reserve="true"><span>${M.diagrammeReserve}</span></li>`);
+    expect(html).not.toMatch(/portfolio-lien-diagramme|d-1|z-1/);
+    // Nom saisi jamais traduit ; libellé et surface (écrite à la française) passent par le traducteur.
+    expect(html).toMatch(/data-portfolio-zone-etude="true">.*<span>Zone d’étude :<\/span> <span translate="no">Zone nord<\/span>, <span>1\u202f235\u00a0m²<\/span>/);
+    expect(lecture([{ ...publication, zoneEtude: { nom: "Zone nord", surfaceM2: null } }]))
+      .toMatch(/<span translate="no">Zone nord<\/span>, <span>surface non évaluée<\/span>/);
+    expect(lecture([publication])).not.toContain("portfolio-zone-etude");
+    const masquee = lecture([{ ...publication, zoneNonMontree: true }]);
+    expect(masquee).toMatch(/data-portfolio-zone-non-montree="true">.*<span>Zone d’étude non montrée<\/span>/);
+    expect(masquee).not.toContain("data-portfolio-zone-etude");
+  });
+
   it("n'ajoute rien à une publication sans diagramme cité", () => {
     const { diagrammes: _d, ...sans } = publication;
     expect(lecture([sans])).not.toContain("portfolio-diagrammes");
@@ -121,9 +135,9 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     for (const l of liens) expect(l).not.toMatch(/[#&](c|i|carte|v)=/);
   });
 
-  it("E66 · un lecteur autre que l'auteur lit la limite à la place de la zone, sans lien vers GeoData", () => {
-    const html = lecture([{ ...publication, diagrammes: [{ id: "d-1", revision: 3 }] }]);
-    expect(html).toContain("<li><span>Diagramme GeoData publié, révision 3, zone d’étude non montrée</span>");
+  it("E66 · un lecteur autre que l'auteur lit « réservé à l'auteur », sans lien vers GeoData", () => {
+    const html = lecture([{ ...publication, diagrammes: [{ reserve: "auteur" }] }]);
+    expect(html).toContain("data-portfolio-diagramme-reserve");
     expect(html).not.toContain("portfolio-lien-diagramme");
   });
 

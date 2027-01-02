@@ -37,7 +37,7 @@ import { accord } from "../../accord.js";
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 24 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 25 as const;
 /** Date de l'audit qui a établi la révision courante. */
 export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-31" as const;
 
@@ -388,6 +388,19 @@ const LIVREES: readonly StudioEntreeEchange[] = [
       interfaces: [p(`${WEB}analyse-sites/LivrerEtude.tsx`, "a.download = nom")],
     },
     sources: [src("Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L14", "Plan d’implémentation Studio 05"), S_LISTE("E.6-02")],
+  },
+  {
+    id: "natif-studio05-catalogue-globe", format: "Version du catalogue du globe (JSON)", versionFormat: "studio05.catalogue-globe-export/1", sens: "export", famille: "natif",
+    objet: "Copie sur l’appareil d’une version gardée du catalogue du globe de Studio 05", taches: ["E.6-02"], statut: "livre",
+    limite: "Instantané daté avec sa provenance et son attribution ; Studio ne relit pas ce fichier, qui ne porte aucune donnée du projet.",
+    entites: [{ entite: "Version du catalogue du globe", couverture: "portee", detail: "Référence, date de l’instantané, attribution, empreinte de l’archive si elle est connue, pays, fournisseurs, notices et notices retirées." }],
+    controle: "Test du catalogue du globe (version entière et provenance).",
+    preuves: {
+      code: [p(`${WEB}analyse-sites/catalogue-globe.ts`, "exportCatalogue")],
+      tests: [p(`${WEB}analyse-sites/catalogue-globe.test.ts`, "exporte la version entière avec sa provenance")],
+      interfaces: [p(`${WEB}analyse-sites/VersionCatalogue.tsx`, "lien.download = nom")],
+    },
+    sources: [src("Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01", "Plan d’implémentation Studio 05"), S_LISTE("E.6-02")],
   },
   {
     id: "natif-profil-outils-import", format: "Profil d’outils Studio (JSON)", versionFormat: "fadi-studio-profil/1", sens: "import", famille: "natif",
@@ -1038,6 +1051,7 @@ export const STUDIO_CAPACITES_PAR_SENS: readonly StudioCapacitesFormat[] = geler
       "aller-retour": livre("Brouillon exporté puis relu à l’identique.", p(`${WEB}analyse-sites/configuration.test.ts`, "relit la configuration exportée avec ses références versionnées")),
     },
   },
+  exportSeul("studio05-catalogue-globe", "Version du catalogue du globe (studio05.catalogue-globe-export/1)", ["natif-studio05-catalogue-globe"], "Instantané daté du catalogue, avec sa provenance ; aucune donnée du projet."),
   exportSeul("studio05-publication-html", "Publication Analyse de sites de projets (HTML autonome)", ["natif-studio05-publication-html"], "Révision publiée figée, texte échappé, sans script ni ressource externe ; ce n’est pas une remise."),
   {
     id: "profil-outils", format: "Profil d’outils Studio (fadi-studio-profil/1)", entrees: ["natif-profil-outils-export", "natif-profil-outils-import"],

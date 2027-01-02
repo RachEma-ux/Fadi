@@ -36,8 +36,11 @@ describe("ASP-L13c · raccord du Récit à l'étude", () => {
     const ref = { genre: "situation" as const, zone: { id: "z-1", revision: 2 } };
     expect((await relire([zone(2)])(ref)).etat).toBe("disponible");
     expect(await relire([zone(3)])(ref)).toEqual({ etat: "indisponible", motif: "zone_divergente" });
+    // Renommée seulement : le contour est celui de la révision citée. Redessinée ensuite : la carte est périmée.
+    expect((await relire([{ ...zone(4), revisionContour: 1 }])(ref)).etat).toBe("disponible");
+    expect(await relire([{ ...zone(4), revisionContour: 3 }])(ref)).toEqual({ etat: "indisponible", motif: "zone_divergente" });
     expect(await relire([])(ref)).toEqual({ etat: "indisponible", motif: "indisponible" });
-    expect(appels).toEqual(["/geodata/api/zones", "/geodata/api/zones", "/geodata/api/zones"]);
+    expect(appels).toEqual(Array.from({ length: 5 }, () => "/geodata/api/zones"));
     // G7-023 : zone absente d'une liste limitée aux plus récentes : dite hors de la liste, jamais « non autorisée ».
     const limitee = (zones: unknown[]) => relireRecit(async () => ({ zones, limite: 500, tronque: true }));
     expect(await limitee([])(ref)).toEqual({ etat: "indisponible", motif: "zone_hors_liste" });

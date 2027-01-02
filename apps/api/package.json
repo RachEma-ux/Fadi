@@ -19,7 +19,7 @@
     "db:volumes-gc": "tsx src/db/volumes-gc.ts",
     "db:fichiers-vers-objet": "tsx src/db/fichiers-vers-objet.ts",
     "db:account-jobs": "tsx src/db/account-jobs.ts",
-    "geodata:import-reference": "tsx src/db/geodata-reference.ts",
+    "geodata:import-reference": "tsx src/db/import-reference.ts",
     "geodata:import-decoupage": "tsx src/db/geodata-reference.ts --decoupage",
     "geodata:role": "tsx src/db/geodata-role.ts",
     "geodata:terrain": "tsx src/db/geodata-terrain.ts"

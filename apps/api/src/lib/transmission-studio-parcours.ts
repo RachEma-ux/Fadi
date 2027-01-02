@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import {
-  cleEtudeStudio, cleReferenceModele, diagrammesCitesSite, idDecisionK5Studio05, lireContenuK5, lireContratK4, lireHandoffK5, memePublication,
+  cleEtudeStudio, cleReferenceModele, diagrammesCitesSite, idDecisionK5Studio05, lectureZoneSite, lireContenuK5, lireContratK4, lireHandoffK5, memePublication,
   memePublicationSite, referenceK5Publication, referenceK5PublicationSite, texteContrat,
-  type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
-  type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DiagrammeCite, type DroitsReferencesContrat, type ElementPortfolio,
+  type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4, type ContourForme,
+  type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DiagrammePortfolio, type DroitsReferencesContrat, type ElementPortfolio,
   type FamillePortfolio, type PorteeK5, type PublicationEconomique, type PublicationHandoffK5, type PublicationSite,
   type ReferenceK4, type ReferenceK5, type ReferencePortfolio,
 } from "@parcours/domain-model";
@@ -36,11 +36,15 @@ type SourceK5 = {
 type SourceStudio05 = {
   readonly famille: "k5";
   readonly origine: "studio05";
-  /** Auteur de l'étude : seul compte à voir la zone GeoData des diagrammes cités (E66). */
-  readonly auteur: string;
   readonly publicationId: string;
   readonly publication: PublicationSite;
   readonly contenu: unknown;
+  /** Auteur de la publication : lui seul lit l'adresse des diagrammes cités ; tout autre lecteur lit « réservé ». */
+  readonly auteur: string;
+  /** Ce lecteur peut-il exporter le projet ? Absent : non, la zone d'étude est alors dite non montrée. */
+  readonly exporte?: boolean;
+  /** E90 : contour montré par l'auteur, lu seulement si ce lecteur peut exporter le projet ; hors de toute empreinte. */
+  readonly forme?: ContourForme;
 };
 /** Publication figée de Studio 06 (ECO-L08b-3) : relue telle qu'enregistrée, avec le contenu K5 proposé. */
 type SourceStudio06 = {
@@ -200,7 +204,16 @@ function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits:
   const { nom, question } = source.publication.rapport.cadre;
   const titre = nom.trim() ? nom : question;
   if (!texteContrat(titre, 500)) return null;
-  return elementStudio(source, contenu, reference, titre, diagrammesCitesSite(source.publication.rapport.recit), droits.lecteur === source.auteur);
+  // Visa du 22.12.2026 : un lecteur autre que l'auteur lit « un diagramme réservé à l'auteur », sans titre ni
+  // identifiant. Zone d'étude (`lectureZoneSite`) : nom et surface figés pour qui peut exporter, et forme si l'auteur la montre (E90).
+  const cites = diagrammesCitesSite(source.publication.rapport.recit);
+  const auteur = source.auteur === droits.lecteur;
+  const diagrammes: DiagrammePortfolio[] = auteur
+    ? cites : cites.map(() => ({ reserve: "auteur" as const }));
+  const lecture = lectureZoneSite(source.publication.rapport, { auteur, exporte: source.exporte === true });
+  const zone = lecture === "auteur" || lecture === "montree" ? source.publication.rapport.zoneEtude : undefined;
+  const element = elementStudio(source, contenu, reference, titre, diagrammes, zone ? { nom: zone.nom, surfaceM2: zone.surfaceM2, ...(source.forme ? { contourMontre: source.forme } : {}) } : undefined);
+  return lecture === "non-montree" ? { ...element, zoneNonMontree: true } : element;
 }
 
 /**
@@ -222,7 +235,7 @@ function qualifierStudio06(source: SourceStudio06, decision: DecisionK5, droits:
 
 /** Élément reçu d'une publication figée de Studio 05 ou 06 : empreinte de la publication et des conclusions relues. */
 function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: ContenuK5, reference: { readonly revision: string }, titre: string,
-  diagrammes: readonly DiagrammeCite[] = [], zoneVisible = false): ElementPortfolio {
+  diagrammes: readonly DiagrammePortfolio[] = [], zoneEtude?: ElementPortfolio["zoneEtude"]): ElementPortfolio {
   const conclusions = [...contenu.conclusions].sort((a, b) => ordre(a.id, b.id));
   const sha256 = empreintePortfolio([
     source.publication.format, source.publicationId, source.publication.etude, source.publication.etudeRevision,
@@ -236,7 +249,10 @@ function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: Contenu
     titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
     // GDE-L12c-r1 : les diagrammes cités n'entrent pas dans l'empreinte de l'élément ; l'empreinte de la publication
     // figée les couvre déjà (récit compris), et un élément enregistré avant L12c garde ainsi la sienne.
-    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ id: d.id, revision: d.revision, ...(zoneVisible ? { zoneId: d.zoneId, zoneRevision: d.zoneRevision } : {}) })) } : {}),
+    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ("reserve" in d ? { reserve: d.reserve }
+      : { id: d.id, zoneId: d.zoneId, revision: d.revision, zoneRevision: d.zoneRevision })) } : {}),
+    // Zone d'étude (22.12.2026) : hors empreinte de l'élément, comme les diagrammes ; celle de la publication la couvre.
+    ...(zoneEtude ? { zoneEtude } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import { familles, modes, vues } from "./studio05-choix.js";
 import { ReferenceDiagrammeEtudeSchema, SiteContextSchema, type ContexteSiteStudio05, type ReferenceDiagrammeEtude } from "./studio-etude.js";
+import { LimiteEmpriseSchema, type LimiteEmprise } from "./studio05-limite-emprise.js";
 import { lireRecit, type EntreeRecit } from "./studio05-recit.js";
 import { z } from "zod";
 
@@ -57,7 +58,8 @@ interface EtatGlobeStudio05 {
   camera: { lon: number; lat: number; zoom: number };
   code: string;
   marqueur: string;
-  categorie: "bld" | "geo" | "env";
+  /** Absente tant que la personne n'a rien filtré : aucune source ne déclare sa catégorie d'office. */
+  categorie?: "bld" | "geo" | "env";
   pays: string;
   notice: string;
   catalogue: { id: string; revision: string } | null;
@@ -88,6 +90,8 @@ export interface ConfigurationStudio05 {
   onglet?: string;
   /** T12-5b : jeux de contexte GeoData retenus (références seulement). */
   contextesGeoData?: ContexteGeoDataStudio05[];
+  /** X-229 : limite d'emprise au sol déclarée, écrite par le serveur seulement (nom et empreinte du document). */
+  limiteEmprise?: LimiteEmprise;
 }
 
 const objet = (v: unknown): v is Record<string, unknown> =>
@@ -115,7 +119,7 @@ function estGlobe(raw: unknown): raw is EtatGlobeStudio05 {
     dansIntervalle(raw.camera.lat, -85, 85) &&
     dansIntervalle(raw.camera.zoom, 0.72, 5) &&
     [raw.pays, raw.notice, raw.code, raw.marqueur].every((v) => texte(v, 200)) &&
-    contient(["bld", "geo", "env"], raw.categorie) &&
+    (raw.categorie === undefined || contient(["bld", "geo", "env"], raw.categorie)) &&
     (raw.catalogue === null ||
       (objet(raw.catalogue) &&
         texte(raw.catalogue.id, 200) &&
@@ -206,6 +210,9 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   }
   if (raw.contextesGeoData !== undefined && !ContextesGeoDataStudio05Schema.safeParse(raw.contextesGeoData).success) {
     throw new Error("Contextes GeoData invalides.");
+  }
+  if (raw.limiteEmprise !== undefined && !LimiteEmpriseSchema.safeParse(raw.limiteEmprise).success) {
+    throw new Error("Limite d'emprise invalide.");
   }
   return raw as unknown as ConfigurationStudio05;
 }

@@ -48,6 +48,10 @@ const ACCEPTE: Record<string, number> = {
   // (publications), SELECT_RESULTAT et verrou fixe
   // « FOR SHARE OF r » (resultats) ; identifiants et valeurs en paramètres liés.
   "routes/analyse-sites-publications.ts": 2,
+  // Migration 0159 (remises pour consultation) : fragment constant `REMISES`, et conditions de lecture écrites dans le code
+  // (`recues`) ; identifiants et compte en paramètres liés.
+  "routes/analyse-sites-remises.ts": 3,
+  "routes/etudes-recues.ts": 2,
   "routes/analyse-sites-resultats.ts": 4,
   "routes/geodata/admin.ts": 1,
   "routes/geodata/cartes.ts": 2,
@@ -68,11 +72,19 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/syntheses.ts": 3,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
-  "routes/geodata/territoires.ts": 10,
+  // Recherche par le nom : normalisation COMPARE, noms de colonnes et plafond TROUVES écrits dans le code ; la saisie est `$1`.
+  "routes/geodata/territoires.ts": 14,
   // F11.6 (#821) : liste fixe de colonnes COLONNES (constante du module) dans RETURNING, aucune valeur interpolée.
   "routes/sandbox-chiffrage.ts": 1,
   // A17 : fragment fixe ACTIVE (constante du module) dans la relecture d'une publication ; jeton et compte en paramètres liés.
   "routes/sandbox-presentations.ts": 1,
+  // Catalogue du globe (ASP-L16-1) : fragment constant VERSION_CONSULTABLE (alias et paramètre fixes), aucune valeur interpolée.
+  "routes/analyse-sites-catalogues.ts": 1,
+  // Migration 0183 (contour des zones) : fragment constant `contourDeRevisionSql`, alias et numéros de paramètres écrits dans le code.
+  "lib/geodata/decoupage-gde.ts": 1,
+  "lib/geodata/perimetre-gde.ts": 1,
+  // Zone d'étude publiée : verrou « FOR SHARE » constant, présent ou non ; compte et zone en paramètres liés.
+  "lib/studio05-contexte.ts": 1,
   "testing/guarded-test-pool.ts": 1,
 };
 

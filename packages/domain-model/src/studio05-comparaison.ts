@@ -49,6 +49,13 @@ const controlesEtProfils = {
 };
 
 /**
+ * Nombre admis à l'enregistrement (G7-019) : la comparaison se calcule pour chaque variante et chaque ligne. Il est
+ * contrôlé à l'écriture seulement : une révision déjà scellée se relit toujours.
+ */
+export const CRITERES_MAX = 20;
+export const CONTRAINTES_MAX = 20;
+
+/**
  * Seuls ces paramètres et références peuvent entrer depuis l'interface. Le format /1 reste lu et réécrit tel quel :
  * une révision scellée avant les intitulés n'est jamais convertie.
  */

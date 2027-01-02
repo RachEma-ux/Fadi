@@ -6,6 +6,7 @@
 // puis mesure divergente au rejeu. Aucune requête de projet.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -64,7 +65,7 @@ async function servicesDeRecette(page, journal) {
   await page.route((url) => url.pathname === "/sites/api/sites", (r) => r.fulfill({ json: { sites: [] } }));
   // Scénarios de site (L11), lus à l'ouverture d'une étude : servis vides, sinon le 401 du vrai serveur ferme la session.
   await page.route((url) => /^\/studio05\/api\/scenarios\/sources\/0[01]$/.test(url.pathname), (r) => r.fulfill({ json: { sources: [] } }));
-  await page.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [] } }));
+  await page.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [{ id: ZONE.id, nom: "Zone de recette" }] } }));
   await page.route((url) => url.pathname === "/geodata/api/colorgram/palettes", (r) => r.fulfill({ json: { palettes: [], limite: 200 } }));
   await page.route((url) => url.pathname === "/geodata/api/catalogue", (r) => {
     const version = new URL(r.request().url()).searchParams.get("version");
@@ -145,7 +146,7 @@ async function ouvrirEtude(page, module, t, journal) {
     },
   };
   await module.locator('nav a[href*="onglet=cadrer"]').click();
-  const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}$`) });
+  const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}`) });
   await sommaire.click();
   const panneau = sommaire.locator("xpath=..");
   const choisir = panneau.getByLabel(t.choisirEtude, { exact: true });
@@ -160,12 +161,8 @@ async function ouvrirEtude(page, module, t, journal) {
 // Analyser, famille Ratios spatiaux : zone d'étude, source liée, couche qualifiée, puis calcul en mémoire.
 async function calculerRatio(module, t) {
   await module.locator('nav a[href*="onglet=analyser"]').click();
-  const rail = module.locator("#as-liste-familles");
-  const famille = rail.getByRole("button", { name: new RegExp(t.ratios) });
-  // Le rail se rend après la navigation : attendre la famille, ou la bascule quand le rail est replié (mobile).
-  await famille.or(module.locator(".as-familles-bascule:visible")).first().waitFor();
-  if (!(await famille.isVisible())) await module.locator(".as-familles-bascule").click();
-  await famille.click();
+  // La liste des familles est une section pliée : l'ouvrir après la navigation, puis choisir.
+  await (await listeFamilles(module)).getByRole("button", { name: new RegExp(t.ratios) }).click();
   const panneau = module.getByRole("heading", { name: t.titreRatios, exact: true }).locator("xpath=ancestor::article[1]");
   await panneau.getByLabel(t.perimetre, { exact: true }).selectOption(JSON.stringify(["zone-etude", ZONE.id, String(ZONE.revision)]));
   await panneau.getByLabel(t.source, { exact: true }).selectOption(JSON.stringify([SOURCE.id, SOURCE.revision]));

@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { NOMBRES } from "../../../lib/i18n";
+import { nombreEcran, NOMBRES } from "../../../lib/i18n";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
+import { IconeAnalyse } from "../etudes/IconeAnalyse";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
+import { DemandeCourante } from "./demande-courante";
+import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
+import { versionDe } from "./NomsContexte";
 import { SectionPliee } from "./SectionPliee";
 import { lectureSite } from "./SoleilSite";
 import "./mobilite.css";
@@ -62,6 +67,14 @@ function motifErreur(e: unknown): string {
   return "indisponible";
 }
 
+/** Coordonnée saisie en degrés, virgule ou point, ou ce qui empêche de la lire. */
+export function lireCoordonnee(texte: string, borne: number): number | "illisible" | "hors-globe" {
+  const t = texte.trim().replace("\u2212", "-").replace(",", ".");
+  if (!/^[+-]?\d+(\.\d+)?$/.test(t)) return "illisible";
+  return Math.abs(Number(t)) <= borne ? Number(t) : "hors-globe";
+}
+const coordonnee = (degres: number) => nombreEcran(degres.toLocaleString(NOMBRES, { maximumFractionDigits: 8 }));
+
 /** Familles 07 (trajet vers un équipement) et 08 (offre de services) : lectures GeoData par le client API partagé. */
 export function MobiliteServices({ selectionContexte, offreSeule }: { selectionContexte: SelectionContexteStudio05 | null; offreSeule: boolean }) {
   const [catalogue, definirCatalogue] = useState<readonly CoucheCatalogue[] | null>(null);
@@ -69,7 +82,14 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const [methode, definirMethode] = useState<Methode>("directe");
   const [resultat, definirResultat] = useState<ResultatMobilite | null>(null);
   const [attente, definirAttente] = useState(false);
-  const active = useRef<AbortController | undefined>(undefined);
+  const [annule, definirAnnule] = useState(false);
+  /** Longitude ou latitude illisible, ou hors du globe : dit sous le champ en cause, rien n'est envoyé. */
+  const [refus, definirRefus] = useState<{ readonly lon?: string; readonly lat?: string }>({});
+  const idRefus = useId();
+  const invalide = (champ: "lon" | "lat") => refus[champ] ? { "aria-invalid": true, "aria-describedby": idRefus + champ } : {};
+  // Hors du libellé : le motif décrit le champ, il n'entre pas dans son nom et ne se lit pas deux fois.
+  const motifRefus = (champ: "lon" | "lat") => refus[champ] && <span role="alert" id={idRefus + champ}>{refus[champ]}</span>;
+  const course = useRef(new DemandeCourante());
   const site = selectionContexte?.site ?? null;
   const [lecture, definirLecture] = useState<Lecture>({ etat: "chargement" });
 
@@ -85,7 +105,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
       }
       if (!controleur.signal.aborted) definirCatalogue(couches);
     })().catch(() => { if (!controleur.signal.aborted) definirErreur(true); });
-    return () => { controleur.abort(); active.current?.abort(); };
+    return () => { controleur.abort(); course.current.oublier(); };
   }, []);
 
   useEffect(() => {
@@ -105,35 +125,49 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   // Relecture (P2) : sur réseau, le nœud de départ est contrôlé par le serveur contre le site du contexte de l'étude.
   const reseauSansSite = reseau && (!site || !positionSite);
 
-  function effacer() { active.current?.abort(); definirAttente(false); definirResultat(null); }
+  function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); definirRefus({}); }
+
+  // Un autre site, une autre révision ou l'autre usage (trajet / offre) : la demande en cours est interrompue et le
+  // résultat retiré, comme pour les contraintes. Une réponse tardive ne s'affiche jamais sous les nouveaux paramètres.
+  useLayoutEffect(() => {
+    effacer();
+  }, [site?.id, site?.revision, offreSeule]);
+
+  function annuler() {
+    if (!course.current.annuler()) return;
+    definirAttente(false);
+    definirResultat(null);
+    definirAnnule(true);
+  }
 
   async function envoyer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     effacer();
     const f = new FormData(e.currentTarget);
     const texte = (k: string) => String(f.get(k) ?? "").trim();
+    const lon = lireCoordonnee(texte("lon"), 180), lat = lireCoordonnee(texte("lat"), 90);
+    if (!offreSeule && !reseau && !positionSite && (typeof lon === "string" || typeof lat === "string")) {
+      const motif = (v: number | string, bornes: string) => v === "illisible" ? M.nombreAttendu : v === "hors-globe" ? bornes : undefined;
+      definirRefus({ lon: motif(lon, M.bornesLongitude), lat: motif(lat, M.bornesLatitude) });
+      return;
+    }
     const commun = { equipements: texte("equipements"), code: texte("code") };
     const corps = offreSeule ? { ...commun, methode: "offre" }
       : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode"), site: { id: site!.id, revision: Number(site!.revision) } }
-      : { ...commun, methode, lon: positionSite ? positionSite.longitude : Number(f.get("lon")), lat: positionSite ? positionSite.latitude : Number(f.get("lat")) };
-    const requete = new AbortController();
-    active.current = requete;
+      : { ...commun, methode, lon: positionSite ? positionSite.longitude : lon, lat: positionSite ? positionSite.latitude : lat };
     definirAttente(true);
-    try {
-      const r = await apiRequest<ResultatMobilite>(ROUTE_MOBILITE, { method: "POST", body: JSON.stringify(corps), signal: requete.signal });
-      if (!requete.signal.aborted) definirResultat(r);
-    } catch (err) {
-      if (!requete.signal.aborted) definirResultat({ motif: motifErreur(err) });
-    } finally {
-      if (!requete.signal.aborted) definirAttente(false);
-    }
+    const issue = await course.current.lancer(signal => apiRequest<ResultatMobilite>(ROUTE_MOBILITE, { method: "POST", body: JSON.stringify(corps), signal }));
+    // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
+    if (!issue.retenue) return;
+    definirResultat(issue.ok ? issue.valeur : { motif: motifErreur(issue.erreur) });
+    definirAttente(false);
   }
 
   const titre = offreSeule ? M.offre : M.trajet;
   const libelleMethode = { directe: M.distanceDirecte, "distance-reseau": M.distanceReseau, "temps-reseau": M.tempsReseau }[methode];
   const resumeSaisie = erreur ? M.sourcesIndisponibles : !catalogue ? M.chargement : !equipements.length ? M.nonEvalue
     : offreSeule ? M.couchesEquipements.replace("{0}", String(equipements.length)) : `${libelleMethode} · ${M.couchesEquipements.replace("{0}", String(equipements.length))}`;
-  const resumeResultat = attente ? M.calculEnCours : !resultat ? M.aucunResultat : resultat.motif ? M.nonEvalue
+  const resumeResultat = attente ? M.calculEnCours : annule ? P.calculAnnule : !resultat ? M.aucunResultat : resultat.motif ? M.nonEvalue
     : offreSeule ? (resultat.offre?.nom ?? M.nonEvalue)
     : typeof resultat.valeur === "number" && resultat.unite ? texteValeur(resultat.valeur, resultat.unite) : M.nonEvalue;
   return (
@@ -188,11 +222,11 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
           {!offreSeule && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
           {reseau && !site && <p role="status">{M.reseauSansSite}</p>}
-          {!offreSeule && !reseau && positionSite && site && (
+          {!offreSeule && !reseau && positionSite && site && lecture.etat === "prete" && (
             <p>
               <strong>{M.departSite}</strong>{" "}
-              <code translate="no">{site.id} / {site.revision}</code>{" "}·{" "}
-              <span translate="no">{positionSite.latitude}, {positionSite.longitude}</span>{" "}·{" "}
+              <span translate="no">{lecture.valeur.fiche.nom}</span>, <span>{versionDe(site.revision)}</span>{" "}·{" "}
+              <span translate="no">{coordonnee(positionSite.latitude)} ; {coordonnee(positionSite.longitude)}</span>{" "}·{" "}
               <span translate="no">{positionSite.source}</span>
               {positionSite.hypothese && <> · {M.hypothese}</>}
             </p>
@@ -200,11 +234,17 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && !reseau && !site && (
             <fieldset className="as-mobilite-saisie">
               <legend>{M.pointAcces}</legend>
-              <label>{M.longitude}<input name="lon" required type="number" min="-180" max="180" step="any" /></label>
-              <label>{M.latitude}<input name="lat" required type="number" min="-90" max="90" step="any" /></label>
+              <div>
+                <label>{M.longitude}<input name="lon" required inputMode="decimal" autoComplete="off" {...invalide("lon")} /></label>
+                {motifRefus("lon")}
+              </div>
+              <div>
+                <label>{M.latitude}<input name="lat" required inputMode="decimal" autoComplete="off" {...invalide("lat")} /></label>
+                {motifRefus("lat")}
+              </div>
             </fieldset>
           )}
-          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}>{offreSeule ? M.consulter : M.calculer}</button>
+          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>
         </form>
       )}
       </SectionPliee>
@@ -218,12 +258,12 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
                   ? <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></>
                   : typeof resultat.valeur === "number" && resultat.unite
                     ? <output>{texteValeur(resultat.valeur, resultat.unite)}</output>
-                    : M.nonEvalue}</dd></div>
+                    : <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE["reponse-illisible"]}</span></>}</dd></div>
               )}
               {offreSeule && resultat.motif && <div><dt>{M.offre}</dt><dd>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></dd></div>}
               {resultat.offre && ([[M.equipement, resultat.offre.nom], [M.categorie, resultat.offre.categorie], [M.portee, resultat.offre.portee],
                 [M.horaires, resultat.offre.horaires], [M.accessibilite, resultat.offre.accessibilite]] as const).map(([k, v]) => (
-                <div key={k}><dt>{k}</dt><dd>{v === null ? M.nonDocumente : <span translate="no">{v}</span>}</dd></div>
+                <div key={k}><dt>{k}</dt><dd>{v?.trim() ? <span translate="no">{v}</span> : M.nonDocumente}</dd></div>
               ))}
               {resultat.offre && <div><dt>{M.capacite}</dt><dd>{M.capaciteNonEvaluee}</dd></div>}
             </dl>
@@ -237,7 +277,9 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             )}
           </section>
         )}
-        {!resultat && <p role="status">{M.aucunResultat}</p>}
+        {attente && <CalculEnCours texte={M.calculEnCours} annuler={annuler} />}
+        {annule && <CalculAnnule />}
+        {!resultat && !attente && !annule && <p role="status">{M.aucunResultat}</p>}
       </div>
       </SectionPliee>
       {!offreSeule && (

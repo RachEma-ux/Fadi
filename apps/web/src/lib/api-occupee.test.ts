@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, estEtudeOccupee, request } from "./api";
+import { oublierCompteDesEnvois, poserCompteDesEnvois } from "./envois-du-compte";
 import { reachability } from "./reachability";
 
 const MESSAGE = "Une autre écriture est en cours sur ce projet. Rien n'a été enregistré : réessayez dans un instant.";
@@ -46,5 +47,18 @@ describe("étude occupée par une autre écriture", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Service Unavailable", { status: 503 })));
     await expect(request("/essai")).rejects.toBeInstanceOf(TypeError);
     expect(injoignable).toHaveBeenCalledOnce();
+  });
+
+  it("ne refait pas la demande quand le compte de l'onglet a changé pendant l'attente", async () => {
+    poserCompteDesEnvois("compte-a");
+    const fetch = vi.fn().mockImplementation(async () => occupee());
+    vi.stubGlobal("fetch", fetch);
+    const r = request("/essai", { method: "POST", body: "{}" }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1_000);
+    poserCompteDesEnvois("compte-b");
+    await vi.runAllTimersAsync();
+    expect(estEtudeOccupee(await r)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    oublierCompteDesEnvois();
   });
 });

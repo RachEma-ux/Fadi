@@ -33,3 +33,11 @@
 .analyse-sites .as-mobilite li {
   overflow-wrap: anywhere;
 }
+
+.analyse-sites .as-mobilite-saisie [role="alert"] {
+  color: var(--acc);
+}
+
+.analyse-sites .as-mobilite-saisie [aria-invalid="true"] {
+  border-color: var(--acc);
+}

@@ -58,3 +58,10 @@ export interface PaysTerritorial {
 
 /** Unité servie par l'API (liste d'un niveau) ; emprise [ouest, sud, est, nord] en WGS 84. */
 export interface UniteTerritoriale { readonly code: string; readonly nom: string; readonly rang: RangAdministratif; readonly emprise: readonly [number, number, number, number] }
+
+/** Unité trouvée par son nom : son niveau et ses ancêtres (du plus global au plus proche) distinguent les homonymes. */
+export interface UniteTrouvee extends UniteTerritoriale { readonly pays: string; readonly nomPays: string; readonly niveau: string | null; readonly ancetres: readonly string[] }
+/** Lieu nommé d'une couche publiée (ville, aérodrome, musée…) et la plus petite unité du découpage qui le contient. */
+export interface LieuTrouve { readonly nom: string; /** Autre nom écrit dans la donnée, quand c'est lui qui répond à la saisie. */ readonly autreNom: string | null; /** Clé de la source du lieu : elle dit son type. */ readonly source: string; readonly couche: string; readonly attribution: string; readonly point: readonly [number, number]; readonly unite: UniteTrouvee | null }
+/** Réponse de `GET /territoires/recherche` ; `suite` : il y a plus de résultats que servi. */
+export interface RechercheTerritoriale { readonly unites: readonly (UniteTrouvee & { readonly autreNom: string | null })[]; readonly lieux: readonly LieuTrouve[]; readonly suite: boolean }

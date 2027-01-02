@@ -23,7 +23,7 @@ export interface DiagrammePublie {
 export type ListeDiagrammes =
   | { etat: "lecture" }
   | { etat: "indisponible" }
-  | { etat: "prete"; diagrammes: DiagrammePublie[]; autresRevisions: number; suite: boolean };
+  | { etat: "prete"; diagrammes: DiagrammePublie[]; autresRevisions: number; suite: boolean; /** Publications que le serveur ne sait plus relire. */ illisibles: number };
 
 const numero = (v: string) => /^[1-9][0-9]{0,8}$/.test(v) ? Number(v) : null;
 
@@ -88,7 +88,7 @@ export async function lireDiagrammesPublies(zone: ZoneRetenue, signal?: AbortSig
   } catch {
     return { etat: "indisponible" };
   }
-  const recu = corps as { publies?: unknown; suite?: unknown } | null;
+  const recu = corps as { publies?: unknown; suite?: unknown; indisponibles?: { nombre?: unknown } | null } | null;
   if (!recu || !Array.isArray(recu.publies)) return { etat: "indisponible" };
   const diagrammes: DiagrammePublie[] = [];
   let autresRevisions = 0;
@@ -101,5 +101,7 @@ export async function lireDiagrammesPublies(zone: ZoneRetenue, signal?: AbortSig
     }
     diagrammes.push({ nom: entree.nom, publieLe: datePublication(entree.creeLe), reference: reference.data });
   }
-  return { etat: "prete", diagrammes, autresRevisions, suite: recu.suite === true };
+  const illisibles = Number(recu.indisponibles?.nombre);
+  return { etat: "prete", diagrammes, autresRevisions, suite: recu.suite === true,
+    illisibles: Number.isSafeInteger(illisibles) && illisibles > 0 ? illisibles : 0 };
 }

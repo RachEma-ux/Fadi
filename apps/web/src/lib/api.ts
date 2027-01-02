@@ -2,6 +2,7 @@ import type {
   StudioDifferenceDocuments, StudioDocument, StudioDossierConception, StudioEnvelope, StudioFeuilleComposeeDefinition, StudioPhaseWorkflow, StudioSheetTitleBlock, StudioVueDocumentaire,
 } from "@parcours/atelier-model";
 import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportLocauxP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import { signalDuCompte } from "./envois-du-compte";
 /**
  * Client HTTP minimal vers `apps/api`. Toujours `credentials: "include"`
  * (cookie de session httpOnly) ; jamais de jeton stocké en `localStorage`
@@ -39,6 +40,8 @@ export class ApiError extends Error {
     public readonly serverMessage: string | null = null,
     /** Corps complet de la réponse d'erreur (ex. valeur courante lors d'un conflit 409). */
     public readonly body: unknown = null,
+    /** Délai demandé par le serveur avant un nouvel essai (`Retry-After`, en secondes), s'il en donne un. */
+    public readonly attendreSecondes: number | null = null,
   ) {
     super(serverMessage ?? code);
   }
@@ -59,6 +62,12 @@ export function estSessionPerdue(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 401 && err.code === "authentication_required";
 }
 
+/** `Retry-After` en secondes ; une date ou un texte illisible ne donne pas de délai inventé. */
+export function delaiDemande(entete: string | null): number | null {
+  if (entete === null || !/^\d{1,5}$/.test(entete.trim())) return null;
+  return Number(entete);
+}
+
 /**
  * L'étude est occupée par une autre écriture (503 `etude_occupee`) : le serveur répond et n'a rien écrit. Ce n'est pas une
  * panne : les écritures ne passent pas en pause, la demande se refait telle quelle.
@@ -68,14 +77,16 @@ export const estEtudeOccupee = (err: unknown): err is ApiError => err instanceof
 const REPRISES_OCCUPEE = 2;
 const PAUSE_OCCUPEE_MS = 5_000;
 
-/** `reprises` : à zéro quand l'appelant a sa propre file (Atelier). */
+/** `reprises` : à zéro quand l'appelant a sa propre file (Atelier). Une demande ne se refait jamais sous un autre compte. */
 export async function request<T>(path: string, init?: RequestInit, reprises = REPRISES_OCCUPEE): Promise<T> {
+  const compte = signalDuCompte();
   for (let reste = reprises; ; reste--) {
     try {
       return await demander<T>(path, init);
     } catch (err) {
       if (!estEtudeOccupee(err) || reste <= 0 || init?.signal?.aborted) throw err;
       await new Promise((r) => setTimeout(r, PAUSE_OCCUPEE_MS));
+      if (compte.aborted) throw err;
     }
   }
 }
@@ -111,7 +122,7 @@ async function demander<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const code = (body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : null) ?? `http_${res.status}`;
     const message = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : null;
-    const err = new ApiError(res.status, code, message, body);
+    const err = new ApiError(res.status, code, message, body, delaiDemande(res.headers.get("retry-after")));
     if (estSessionPerdue(err)) for (const f of [...ecouteursSessionPerdue]) { try { f(err); } catch { /* un écouteur ne bloque pas l'erreur */ } }
     throw err;
   }

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lireProjet, lirePublications, lireTransmissions, nomsScenarios,
-  apresPublication, champRedaction, redactionDe, redactionEnAttente, redactionPubliee,
-  usageRefuseDepuisPublication,
+  apresPublication, champRedaction, redactionDe, redactionEnAttente, redactionPubliee, sourcesRefusees, usageRefuseDepuisPublication,
 } from "./publication";
 
 const S = [{ id: "A", nom: "Programme A" }, { id: "B", nom: "Programme B" }, { id: "C", nom: "Programme C" }];
@@ -102,8 +101,17 @@ describe("L08c : logique de l'onglet Publier", () => {
     ] })).toEqual({ projet: { id: "p1", code: "PRJ-01", nom: "R" }, transmissions: [
       { id: "1", etat: "approuvee", creeLe: "2026-12-21T09:00:00Z", decideLe: "2026-12-21T10:00:00Z", motif: "Conforme" },
       { id: "3", etat: "non-validee", creeLe: "2026-12-21T09:00:00Z", decideLe: null, motif: null },
-    ] });
-    expect(lireTransmissions(undefined)).toEqual({ projet: null, transmissions: [] });
+    ], suspendues: [] });
+    expect(lireTransmissions(undefined)).toEqual({ projet: null, transmissions: [], suspendues: [] });
+    expect(lireTransmissions({ sources: [{ id: "v1", titre: "Prix témoins", motif: "usage_refuse", usage: "export" }] }).suspendues)
+      .toEqual([{ id: "v1", titre: "Prix témoins", export: true }]);
+  });
+
+  it("nomme la source qui empêche la transmission, et distingue un export non autorisé", () => {
+    expect(sourcesRefusees({ error: "source_reference_unavailable", sources: [
+      { id: "v1", titre: "Prix témoins", motif: "usage_refuse", usage: "export" }, { id: "v2", titre: null, motif: "introuvable", usage: null }, { titre: "sans identifiant" },
+    ] })).toEqual([{ id: "v1", titre: "Prix témoins", export: true }, { id: "v2", titre: null, export: false }]);
+    expect(sourcesRefusees(undefined)).toEqual([]);
   });
 
   it("propose chaque couple ordonné de scénarios retenus, dans l'ordre de l'étude", () => {

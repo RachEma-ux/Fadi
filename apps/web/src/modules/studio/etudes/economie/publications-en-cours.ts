@@ -2,9 +2,9 @@ import { useCallback, useState } from "react";
 import { ApiError, apiRequest } from "../../../../lib/api";
 import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
 import { MESSAGES_PUBLIER as M } from "./messages";
-import type { corpsPublication } from "./publication";
+import type { corpsPublication, SourceRefusee } from "./publication";
 
-export type AvisPublication = { ton: "info" | "erreur"; texte: string } | null;
+export type AvisPublication = { ton: "info" | "erreur"; texte: string; sources?: readonly SourceRefusee[] } | null;
 export const messageErreur = (e: unknown, defaut: string) => (e instanceof ApiError && e.serverMessage ? e.serverMessage : defaut);
 
 type Etude = Pick<EtudeOuverte, "id" | "revision">;

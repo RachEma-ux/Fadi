@@ -1,6 +1,6 @@
 # Base de données : fiabilité et performance — Reprise de session
 
-Mis à jour : 2026-11-02 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 
 ## Point de reprise
 
@@ -13,8 +13,11 @@ Mis à jour : 2026-11-02 (UTC).
 
 - Audit terminé (`audit/`), plan établi (`PLAN.md`) ; BD-1 à BD-3 et BD-4 (sauf 4.3 partiel, 4.6, 4.8) implémentés localement ; BD-5 / BD-6 (part dépôt), BD-7 (sauf 7.1, 7.3) et BD-8 (8.1, 8.2, 8.5, 8.4 et 8.7 en partie) aussi (voir `STATUS.md`). `init.sql` est gelé : toute évolution passe par `db/migrations/`.
 
+- BD-7.4, exception après une expiration simple de la session (PR #975) : ce qui n'est pas encore envoyé attend sept jours au plus le retour du même compte (`apps/web/src/lib/mise-de-cote.ts`) ; toute autre fin de session efface tout. Une écriture reste au compte qui l'a commencée (`apps/api/src/middleware/compte-des-envois.ts`). Les six conditions sont au `PLAN.md`.
+
 ## Prochaine action
 
+- 2027-01-01, BD-7.4 : CI de la PR #975 (DB-3 comprises, dont `sandbox-profils-impression.test.ts`), puis fusion. Une route qui contrôle elle-même le compte affiché utilise `X-Fadi-Compte-Affiche` : `X-Fadi-Compte` est réservé à l'empreinte que la page pose sur chaque écriture.
 - 2026-12-21, BD-1.7 précisé (clé MapTiler conservée par compte dans le navigateur, branche `claude/project-thread-oqwwa8`, voir `STATUS.md`) : CI de la PR, fusion, puis constat sur le téléphone du maître d'ouvrage.
 - PR #385 : CI verte sur `d68883d` (2026-11-03). Attendre l'acceptation et la fusion par le maître d'ouvrage ; si `main` avance, refusionner et relancer la CI. Après fusion : constater en préproduction `schema_migrations` (0001–0011), `admin.schema_applications` et les catalogues ; BD-0.2 (mesures, dont doublons d'e-mail à la casse près) ; Healthchecks sur le VPS.
 

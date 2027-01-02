@@ -3,6 +3,7 @@
  * la chaîne d'import depuis des fiches qualifiées. Indépendant des couches et des cartes : la barre territoriale de
  * l'interface s'en sert en permanence. Aucun pays n'est connu du code : seul ce qui est en base est servi.
  *   GET /territoires                         pays chargés et leurs niveaux (nom, nombre d'unités)
+ *   GET /territoires/recherche?q=…           unités de tout niveau et lieux nommés des couches publiées, par leur nom
  *   GET /territoires/:pays/unites?parent=…   unités du premier niveau, ou enfants d'une unité (triées par nom)
  *   GET /territoires/:pays/unites/:code      une unité : ancêtres, emprise, contour simplifié pour l'affichage, attribution
  *   GET /territoires/version/:versionId/unites/:code   la même, retrouvée par la version de sa couche (pays déduit)
@@ -14,8 +15,10 @@
  * de la navigation sans attendre un nouveau chargement.
  */
 import { Router } from "express";
-import { erreur, requete, VERSION_SOURCE_PRIX_AUTORISEE } from "../../lib/geodata/acces.js";
+import type { LieuTrouve, RechercheTerritoriale, UniteTrouvee } from "@parcours/geodata-model";
+import { erreur, requete, VERSION_CONSULTABLE, VERSION_SOURCE_PRIX_AUTORISEE } from "../../lib/geodata/acces.js";
 import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
+import { DERNIERE_VERSION } from "./consultation.js";
 
 export const territoiresRouter = Router();
 
@@ -68,6 +71,89 @@ territoiresRouter.get("/territoires/point", async (req, res) => {
 });
 
 const emprise = "json_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e))";
+
+/** Nom comparé sans accent, casse, tiret ni apostrophe : « Sidi-Kacem », « sidi kacem ». */
+const COMPARE = (x: string) => `btrim(regexp_replace(regexp_replace(lower(normalize(${x}, NFD)), '[\\u0300-\\u036f]', '', 'g'), '[[:punct:][:space:]’]+', ' ', 'g'))`;
+const TROUVES = 12;
+type LigneUnite = { pays: string; nomPays: string; code: string; nom: string; rang: number; niveau: string | null; emprise: [number, number, number, number] };
+const cleUnite = (u: { pays: string; code: string }) => `${u.pays} ${u.code}`;
+
+/** Ancêtres de plusieurs unités en une lecture, du plus global au plus proche ; remontée comme dans `unite`. */
+async function ancetresDe(unites: readonly LigneUnite[]): Promise<Map<string, string[]>> {
+  const noms = new Map<string, string[]>();
+  if (!unites.length) return noms;
+  const seules = [...new Map(unites.map((u) => [cleUnite(u), u])).values()];
+  const lignes = await requete<{ pays: string; depart: string; nom: string }>(
+    `WITH RECURSIVE t AS (SELECT pays, code, nom, rang, parent_code FROM ${T} x), a AS (
+       SELECT d.pays, d.code AS depart, d.rang, d.parent_code, NULL::text AS nom FROM unnest($1::text[], $2::text[], $3::int[]) q (pays, code, rang)
+         JOIN t d ON d.pays = q.pays AND d.code = q.code AND d.rang = q.rang
+       UNION ALL
+       SELECT a.pays, a.depart, t.rang, t.parent_code, t.nom FROM t JOIN a ON t.pays = a.pays AND t.code = a.parent_code AND t.rang < a.rang
+     ) SELECT pays, depart, nom FROM a WHERE nom IS NOT NULL ORDER BY rang`,
+    [seules.map((u) => u.pays), seules.map((u) => u.code), seules.map((u) => u.rang)]);
+  for (const l of lignes) {
+    const cle = cleUnite({ pays: l.pays, code: l.depart });
+    noms.set(cle, [...(noms.get(cle) ?? []), l.nom]);
+  }
+  return noms;
+}
+
+/**
+ * Recherche par le nom dans ce qui est en base : unités de tous les niveaux, puis lieux nommés des couches communes
+ * publiées ; la saisie commence un mot du nom. Aucune couche privée, aucun service extérieur. Un lieu qui porte le code d'une unité est cette unité : il
+ * n'est pas répété. Deux unités d'un même code dans un pays : la plus globale, celle que `/unites/:code` rend.
+ */
+territoiresRouter.get("/territoires/recherche", async (req, res) => {
+  const q = typeof req.query["q"] === "string" ? req.query["q"].trim().slice(0, 120) : "";
+  if (q.length < 2) return erreur(res, 400, "invalid_input", "Saisissez au moins deux caractères.", { champs: ["q"] });
+  const [saisie] = await requete<{ q: string }>(`SELECT ${COMPARE("$1::text")} AS q`, [q]);
+  const cherche = saisie?.q ?? "";
+  if (!cherche) return void res.json({ unites: [], lieux: [], suite: false } satisfies RechercheTerritoriale);
+  const ordre = "(n = $1) DESC, (left(n, length($1)) = $1) DESC";
+  /** Premier des noms dont un mot commence par la saisie : `n` comparé, `brut` tel qu'écrit en base, `place` 1 = nom affiché. */
+  const nomTrouve = (noms: string) => `LATERAL (SELECT brut, place, n FROM (SELECT brut, place, ${COMPARE("brut")} AS n FROM unnest(ARRAY[${noms}]) WITH ORDINALITY x (brut, place) WHERE brut IS NOT NULL) x
+    WHERE strpos(' ' || n, ' ' || $1) > 0 ORDER BY place LIMIT 1) m`;
+  const autreNom = `CASE WHEN m.place > 1 THEN m.brut END AS "autreNom"`;
+  const NIVEAU = "p.niveaux -> t.rang::text ->> 'singulier'";
+  const unites = await requete<LigneUnite & { autreNom: string | null }>(
+    `SELECT x.pays, x."nomPays", x.code, x.nom, x.rang, x.niveau, x."autreNom", ${emprise} AS emprise
+       FROM (SELECT t.pays, p.nom AS "nomPays", t.code, t.nom, t.rang, ${NIVEAU} AS niveau, m.n, ${autreNom}, ST_Envelope(t.geom) AS e
+               FROM (SELECT u.*, row_number() OVER (PARTITION BY u.pays, u.code ORDER BY u.rang) AS place FROM ${T} u) t
+               JOIN geodata_pays p ON p.code = t.pays
+               LEFT JOIN geodata_entites_administratives a ON a.pays = t.pays AND a.code = t.code
+               LEFT JOIN LATERAL (SELECT o.proprietes ->> 'nom_contour' AS nom FROM geodata_couches c JOIN geodata_objets o ON o.couche_id = c.id AND o.code = t.code WHERE c.version_id = t.version_id LIMIT 1) c ON true
+               JOIN ${nomTrouve("t.nom, c.nom, a.nom_ar")} ON true
+              WHERE t.place = 1) x
+      ORDER BY ${ordre}, rang, nom, pays, code LIMIT ${TROUVES + 1}`, [cherche]);
+  // Le lien vers l'unité est celui que la donnée déclare (`code_hcp`), sinon l'unité la plus fine qui contient le lieu.
+  const lieux = await requete<{ nom: string; autreNom: string | null; source: string; couche: string; attribution: string; lon: number; lat: number; u: LigneUnite | null }>(
+    `SELECT l.nom, l."autreNom", l.source, l.couche, l.attribution, ST_X(l.p) AS lon, ST_Y(l.p) AS lat, u.u
+       FROM (SELECT o.nom, m.n, ${autreNom}, s.cle AS source, c.titre AS couche, v.attribution, o.proprietes ->> 'code_hcp' AS declare, ST_PointOnSurface(o.geom) AS p
+               FROM geodata_objets o JOIN geodata_couches c ON c.id = o.couche_id JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
+               JOIN ${nomTrouve(["o.nom", ...["name:fr", "name", "name:en", "name:ar", "nom_osm"].map((k) => `o.proprietes ->> '${k}'`)].join(", "))} ON true
+              WHERE v.espace_id IS NULL AND ${VERSION_CONSULTABLE("v", "NULL")} AND ${DERNIERE_VERSION("v", "NULL")} AND btrim(o.nom) <> '' AND o.geom IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM geodata_territoires t WHERE t.version_id = v.id OR t.code = o.code)
+              ORDER BY ${ordre}, length(o.nom), o.nom, couche, o.id LIMIT ${TROUVES * 5}) l
+       LEFT JOIN LATERAL (
+         SELECT json_build_object('pays', t.pays, 'nomPays', p.nom, 'code', t.code, 'nom', t.nom, 'rang', t.rang, 'niveau', ${NIVEAU},
+                  'emprise', json_build_array(ST_XMin(t.geom), ST_YMin(t.geom), ST_XMax(t.geom), ST_YMax(t.geom))) AS u
+           FROM ${T} t JOIN geodata_pays p ON p.code = t.pays WHERE ST_Intersects(t.geom, l.p)
+          ORDER BY (t.code IS NOT DISTINCT FROM l.declare) DESC, t.rang DESC, t.pays, t.code LIMIT 1) u ON true
+      ORDER BY ${ordre}, length(l.nom), l.nom, l.couche, lon, lat`, [cherche]);
+  // Un canal ou une route tient en plusieurs objets du même nom : une ligne par nom, couche et unité.
+  const vus = new Set<string>();
+  const distincts = lieux.filter((l) => {
+    const cle = JSON.stringify([l.nom, l.couche, l.u && cleUnite(l.u)]);
+    return !vus.has(cle) && !!vus.add(cle);
+  });
+  const ancetres = await ancetresDe([...unites, ...distincts.slice(0, TROUVES).flatMap((l) => l.u ?? [])]);
+  const trouvee = (u: LigneUnite): UniteTrouvee => ({ ...u, ancetres: ancetres.get(cleUnite(u)) ?? [] });
+  res.json({
+    unites: unites.slice(0, TROUVES).map((u) => ({ ...trouvee(u), autreNom: u.autreNom })),
+    lieux: distincts.slice(0, TROUVES).map((l): LieuTrouve => ({ nom: l.nom, autreNom: l.autreNom, source: l.source, couche: l.couche, attribution: l.attribution, point: [l.lon, l.lat], unite: l.u && trouvee(l.u) })),
+    suite: unites.length > TROUVES || distincts.length > TROUVES || lieux.length === TROUVES * 5,
+  } satisfies RechercheTerritoriale);
+});
 
 /**
  * Unités du pays contenant un point (D-GD-34), de la plus élémentaire (rang le plus grand) à la plus globale, avec la
