@@ -172,7 +172,7 @@ Promise<FichierFeuille | { refus: { coucheId: string | null; titre: string; moti
     WHERE espace_id = $1 AND etat = 'active' AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) AND id <> ALL($7) ORDER BY cree_le, id LIMIT 501`, [espaceId, ...emprise, tolerance, site?.zonesMasquees ?? []]);
   if (zones.length > 500) return refuser(MOTIFS_FEUILLE.volume);
   const composee = composerFeuilleCarte({
-    ...cadrage, carte, langue: d.langue, calques, zones: zones.map((x) => ({ id: x.id, nature: x.nature, nom: x.nom.trim() || x.id, geometrie: JSON.parse(x.g) as GeometrieExport })),
+    ...cadrage, carte, langue: d.langue, calques, zones: zones.map((x) => ({ id: x.id, nature: x.nature, nom: x.nom.trim() || (d.langue === "en" ? "Unnamed zone" : "Zone sans nom"), geometrie: JSON.parse(x.g) as GeometrieExport })),
     etiquettes: d.etiquettes === true || couches.some((k) => k.etiquettes), filtre: Object.keys(d.codes ?? {}).some((c) => couches.some((k) => k.coucheId === c)), colorgram: d.colorgram === true, decisionExportId: exportId,
   });
   if (!composee.ok) return refuser(MOTIFS_FEUILLE[composee.motif]);
@@ -180,7 +180,7 @@ Promise<FichierFeuille | { refus: { coucheId: string | null; titre: string; moti
   const mesure = mesurerFeuille(octets, d.format, cadrage);
   if (!mesure) throw new Error("Feuille produite illisible : échelle non mesurée.");
   return {
-    contenu: Buffer.from(octets).toString("base64"), nomFichier: `carte-${carte.id}-r${carte.revision}-${d.papier}.${d.format}`, mediaType: d.format === "pdf" ? "application/pdf" : "image/svg+xml",
+    contenu: Buffer.from(octets).toString("base64"), nomFichier: `geodata-${carte.nom.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60)}-r${carte.revision}-${d.papier}.${d.format}`, mediaType: d.format === "pdf" ? "application/pdf" : "image/svg+xml",
     echelle: d.echelle, ...mesure, lignesImages: d.format === "pdf" ? lignesImagesFeuille(composee.feuille, policeExport()) : [],
   };
 }
