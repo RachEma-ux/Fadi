@@ -13,6 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { ouvrirSectionsPliables } from "./lib-sections-pliables.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/saisies-ecrans";
@@ -26,7 +27,7 @@ const TEXTES = {
   fr: { contactEnregistre: "Contact enregistré", un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Adaptation proposée ou motif : modifié entre-temps. La fiche contient maintenant « Sa version »\. Votre saisie est gardée/, vide: /La fiche contient maintenant « Sa version »\. Vous l’aviez laissé vide/ },
   en: { contactEnregistre: "Contact saved", un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /changed in the meantime. The record now contains “Sa version”\. Your entry is kept/, vide: /The record now contains “Sa version”\. You had left it empty/ },
 };
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }));
 
 async function passage(largeur, langue) {
   const nom = `${largeur} ${langue}`, t = TEXTES[langue];
