@@ -115,8 +115,34 @@ try {
   check("menu Studio : flèche gauche le replie", (await bascule.getAttribute("aria-expanded")) === "false" && !(await sousMenu.isVisible()));
   await bascule.click();
   check("menu Studio : un clic le déplie", (await bascule.getAttribute("aria-expanded")) === "true");
+  await bascule.click();
+  check("menu Studio : un second clic le replie", (await bascule.getAttribute("aria-expanded")) === "false");
   await entree.click();
   await page.waitForURL(`${BASE}/studio`);
+  await page.locator('[data-studio="accueil"]').waitFor();
+  check("menu Studio : entrer dans Studio le déplie", (await bascule.getAttribute("aria-expanded")) === "true" && await sousMenu.isVisible());
+  await bascule.click();
+  await page.locator("[data-studio-menu-console]").waitFor({ state: "hidden" });
+  const modules = page.locator("[data-studio-modules] a");
+  const lireCartes = (liens, numero) => liens.evaluateAll((els, n) => els.map((e) => [e.querySelector(n)?.textContent, e.querySelector(`${n} + *`)?.textContent, e.getAttribute("href")]), numero);
+  const modulesAccueil = await lireCartes(modules, ".studio-lanceur-numero");
+  check("accueil : les sept modules, 00 à 06, en tête, avant Projets", modulesAccueil.map((m) => m[0]).join(" ") === "00 01 02 03 04 05 06"
+    && (await page.locator("[data-studio-lanceur] h2").first().textContent()) === "Modules", JSON.stringify(modulesAccueil));
+  // Chaque module s'ouvre depuis l'accueil, par son lien ; le dernier ouvert est un outil de domaine.
+  const repereModule = (id) => ({ sandbox: "[data-sandbox-page]", "analyse-sites": ".as-page", "analyse-economique": '[data-studio="analyse-economique"] h1' })[id] ?? `[data-studio="console-outil"] [data-studio-domaine-affiche="${id}"]`;
+  for (const id of ["sandbox", "analyse-sites", "analyse-economique", "dessin", "visualisation", "documentation", "bim"]) {
+    await page.goto(`${BASE}/studio`);
+    if ((await bascule.getAttribute("aria-expanded")) === "true") await bascule.click();
+    await page.locator(`[data-studio-module="${id}"]`).click();
+    await attendu(page.locator(repereModule(id)).first().waitFor(), `module ${id} ouvert depuis l'accueil`);
+  }
+  check("accueil : chacun des sept modules s'ouvre", (await page.locator("[data-studio-inconnue], [data-studio-erreur]").count()) === 0);
+  check("menu Studio : replié à la main, il le reste d'une page de Studio à l'autre", (await bascule.getAttribute("aria-expanded")) === "false");
+  await page.locator("[data-studio-fil-console] a").first().click();
+  await page.locator("[data-studio-console]").waitFor();
+  const cartesConsole = await lireCartes(page.locator("[data-studio-console-carte]"), ".studio-console-numero");
+  check("accueil : mêmes modules et mêmes destinations que la Console", JSON.stringify(modulesAccueil) === JSON.stringify(cartesConsole), JSON.stringify(cartesConsole));
+  await page.goto(`${BASE}/studio`);
   await page.locator('[data-studio="accueil"]').waitFor();
   check("NAV-001 : Studio actif sur ses routes", (await entree.getAttribute("class"))?.includes("active") === true);
   check("NAV-006 : l'entrée Projets n'est pas faussement active", !((await page.locator(".sidebar-projects").getAttribute("class")) ?? "").includes("active"));

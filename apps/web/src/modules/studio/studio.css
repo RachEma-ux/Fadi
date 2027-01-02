@@ -26,6 +26,11 @@
 .studio-lanceur-section{padding:0 2px}.studio-lanceur-liste{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .studio-lanceur-liste a{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:10px 12px;background:#f5f8f8;border:1px solid #dae6e6;border-radius:8px;color:inherit;text-decoration:none}
 .studio-lanceur-liste a:hover{border-color:var(--studio-accent);background:#edf5f3}
+/* Modules en tête de l'accueil : une ligne tactile (44 px) par module, deux colonnes dès que la largeur le permet. */
+.studio-lanceur-modules{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px}
+.studio-lanceur-modules a{display:flex;align-items:center;gap:12px;height:100%;min-height:44px;box-sizing:border-box;padding:8px 12px;background:#fff;border:1px solid #dae6e6;border-radius:8px;color:inherit;font-weight:600;text-decoration:none}
+.studio-lanceur-modules a:hover{border-color:var(--studio-accent);background:#edf5f3}
+.studio-lanceur-numero{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:24px;box-sizing:border-box;border:1px solid #b5d1ce;border-radius:6px;background:#eaf4f1;font-size:12px;font-weight:700;letter-spacing:1px}
 .studio-page .studio-projects li>a.studio-bouton-principal{align-self:flex-start;padding:8px 14px;height:auto;flex-direction:row;background:#1a6268;color:#fff}
 @media(max-width:540px){.studio-choix-planche{grid-auto-flow:row}}
 

@@ -11,7 +11,7 @@
  * - « Choisir une étude » : études du projet affiché, sinon l'accueil.
  * - « Studio » reste un lien vers `/studio` (accueil, jamais de redirection automatique), actif sur toutes les routes
  *   Studio ; son chevron (bouton `aria-expanded`, flèches droite / gauche ; ˅ replié, ˄ déplié) déplie ou replie le
- *   sous-menu. Quand une entrée du sous-menu est marquée, « Studio » ne garde que son trait vert (parent de l'entrée). Barre repliée : chaque entrée montre son numéro, nom exact en infobulle et en nom accessible.
+ *   sous-menu, qui se déplie de lui-même en entrant dans Studio. Quand une entrée du sous-menu est marquée, « Studio » ne garde que son trait vert (parent de l'entrée). Barre repliée : chaque entrée montre son numéro, nom exact en infobulle et en nom accessible.
  * - Chaque entrée ouvre l'espace de travail de ce domaine : dans la variante affichée (même adresse, `?domaine=`,
  *   révision et commentaires gardés, sans garde de navigation : on ne quitte pas la variante) ; sinon par l'accueil
  *   (`/studio?domaine=`), qui propose la dernière variante autorisée (suggestion vérifiée par le serveur) et le choix
@@ -57,6 +57,13 @@ export function MenuStudio({ surNavigation }: { surNavigation?: () => void }) {
   const dansStudio = estRouteStudio(pathname) || surSandbox;
   const surConsole = estRouteConsoleStudio(pathname) || surSandbox;
   const [ouvert, setOuvert] = useState(dansStudio);
+  // La barre latérale reste montée d'une page à l'autre : le sous-menu se déplie à chaque ENTRÉE dans Studio, puis le
+  // chevron reste libre (replié à la main, il le reste tant qu'on ne quitte pas Studio).
+  const [etaitDansStudio, setEtaitDansStudio] = useState(dansStudio);
+  if (etaitDansStudio !== dansStudio) {
+    setEtaitDansStudio(dansStudio);
+    if (dansStudio) setOuvert(true);
+  }
   const affiche = domaineAfficheStudio(pathname, search);
   const etudes = choixEtudesStudio(pathname, search);
   const touches = (e: KeyboardEvent<HTMLButtonElement>) => {
