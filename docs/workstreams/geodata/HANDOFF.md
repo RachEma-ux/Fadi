@@ -5,6 +5,11 @@ Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche e
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
+## Recettes qui fournissent leur page : aucune application derrière (02.01.2027)
+
+- **Implémenté, non fusionné** : dix-neuf recettes lancent leur serveur Vite avec `appType: "custom"`, comme `gde-reperes-3d`. Une demande qui
+  échappe à l'interception reçoit un refus au lieu de la page de Fadi, qui faisait refaire les modules de Vite en pleine recette.
+
 ## Calcul abandonné : rien n'est plus envoyé après le départ (02.01.2027)
 
 - **Implémenté, non fusionné** : quand le navigateur s'en va entre deux requêtes d'un calcul borné, l'annulation en base restait sans effet et le
