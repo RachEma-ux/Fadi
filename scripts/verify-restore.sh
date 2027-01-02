@@ -94,7 +94,10 @@ echo "✓ fonctions et index : ${a%%:*} identiques après restauration"
 MIGRATE="$(dirname "$0")/../apps/api/src/db/migrate.ts"
 if command -v npx > /dev/null 2>&1 && npx --no-install tsx --version > /dev/null 2>&1; then
   psql -h "$HOST" -U "$USER" -d "$DST" -v ON_ERROR_STOP=1 -q -c "UPDATE schema_migrations SET checksum = repeat('0', 64) WHERE version = '0000'"
-  DATABASE_URL="postgresql://$USER:${PGPASSWORD:-}@$HOST:${PGPORT:-5432}/$DST" npx --no-install tsx "$MIGRATE" > "$DIR/migration.log" 2>&1 || { tail -5 "$DIR/migration.log"; echo "❌ migration après restauration en échec"; exit 1; }
+  # Les deux adresses visent la copie : DATABASE_MIGRATION_URL prime dans migrate.ts ; laissée à l'environnement, elle
+  # ferait migrer la base d'origine.
+  COPIE="postgresql://$USER:${PGPASSWORD:-}@$HOST:${PGPORT:-5432}/$DST"
+  DATABASE_URL="$COPIE" DATABASE_MIGRATION_URL="$COPIE" npx --no-install tsx "$MIGRATE" > "$DIR/migration.log" 2>&1 || { tail -5 "$DIR/migration.log"; echo "❌ migration après restauration en échec"; exit 1; }
   grep -q "propriétaires et droits D-7 rejoués" "$DIR/migration.log" || { echo "❌ la migration n'a pas trouvé le socle changé"; exit 1; }
   b="$(psql -h "$HOST" -U "$USER" -d "$DST" -tAc "$SCHEMA")"
   if [ "$a" != "$b" ]; then echo "❌ fonctions ou index changés par la migration après restauration ($a dans $SRC, $b dans $DST)"; exit 1; fi
