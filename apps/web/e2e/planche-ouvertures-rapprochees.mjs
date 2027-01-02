@@ -150,8 +150,14 @@ try {
   check("enregistrer sous, puis recharger : la copie et l'original se rouvrent chacun avec leur dessin", (await nbFaces()) === nbQuittee && nbCopie > nbQuittee, `copie ${nbCopie}, original ${nbQuittee}`);
   const copieId = suite["Copie de travail"].id;
   await menuFerme();
+  // Le plan de travail est propre à chaque Planche : en ouvrir une autre ne remplace pas celui de la Planche quittée.
+  const plans = () => page.evaluate((ids) => ids.map((id) => { const c = JSON.parse(localStorage.getItem(`fadi.sandbox.contexte-travail.${id}`) ?? "null"); return c ? `${c.plan}${c.verrou ? " verrouillé" : ""}` : "aucun"; }).join(", "), ["brouillon", copieId]);
+  await page.evaluate((id) => localStorage.setItem(`fadi.sandbox.contexte-travail.${id}`, JSON.stringify({ repere: null, source: { genre: "modele" }, plan: "xz", verrou: true })), copieId);
+  const plansAvant = await plans();
   await ouvrirPlanche(copieId);
   await attendreFaces(nbCopie);
+  await enregistree();
+  check("ouvrir une autre Planche : chacune garde son plan de travail", plansAvant === "xy, xz verrouillé" && (await plans()) === plansAvant, `${plansAvant} puis ${await plans()}`);
   await menuFerme();
   for (const k of ["Control+Shift+Space", "Shift+V"]) await page.locator("[data-planche-vue]").focus().then(() => page.keyboard.press(k));
   await page.locator("[data-planche-panneau='brouillon']").waitFor();

@@ -117,6 +117,8 @@ try {
     await ouvrir(1,json(doc));
     await section.locator("canvas").waitFor();
     assert.equal(await section.locator("li").innerText(),residu);
+    assert.equal(doc.fiche.camera.verticales,true);
+    assert.equal(await page.evaluate(()=>window.fadiPlanche.camera().verticales),true);
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Shift+Space");
     await page.keyboard.press("u");
