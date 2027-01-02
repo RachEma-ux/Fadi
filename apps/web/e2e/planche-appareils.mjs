@@ -672,6 +672,34 @@ try {
   await affichee(id);
   await calme();
 
+  // Deux Planches illisibles de suite : les traits faits sur chaque feuille sont rangés chez la bonne, une seule fois même
+  // quand la seconde est choisie par un double clic.
+  const jalonsDe = (x) => page.evaluate((x) => new Promise((ok, non) => {
+    const o = indexedDB.open("fadi-local");
+    o.onerror = () => non(o.error);
+    o.onsuccess = () => { const q = o.result.transaction("keyValue").objectStore("keyValue").getAllKeys(); q.onerror = () => non(q.error); q.onsuccess = () => { o.result.close(); ok(q.result.filter((k) => String(k).startsWith(`sandbox-planche-jalon/${x}/`)).length); }; };
+  }), x);
+  const [jalonsPremiere, jalonsSeconde] = [await jalonsDe(id), await jalonsDe("brouillon")];
+  await ouvrirIllisible();
+  // Un dessin déjà rangé ne l'est pas deux fois : un second trait le rend nouveau.
+  await rectangle(0.65, 0.35);
+  await page.evaluate(() => window.refuserLecture("sandbox-planche-brouillon", 0));
+  await ouvrirListe();
+  await page.locator("[data-planche-ouvrir='brouillon']").evaluate((b) => { b.click(); b.click(); });
+  for (const fin = Date.now() + 10000; !(await texte("[data-planche-sauvegarde-erreur]")).includes("Brouillon") && Date.now() < fin;) await page.waitForTimeout(50);
+  await page.waitForTimeout(500);
+  await rectangle(0.3, 0.3);
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await page.locator("[data-planche-sauvegarde-erreur] button").click();
+  await affichee("brouillon");
+  await calme();
+  const [rangesPremiere, rangesSeconde] = [(await jalonsDe(id)) - jalonsPremiere, (await jalonsDe("brouillon")) - jalonsSeconde];
+  check("deux Planches illisibles de suite, double clic : chaque trait est rangé une fois, chez la sienne", rangesPremiere === 1 && rangesSeconde === 1 && (await faces()) === facesAutre, `${rangesPremiere} et ${rangesSeconde} rangés, ${await faces()} faces sur ${facesAutre}`);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  await calme();
+
   // « Enregistrer sous » après une lecture échouée : la copie s'enregistre ensuite toute seule, l'original reste intact.
   await ouvrirIllisible();
   await page.screenshot({ path: `${OUT}/lecture-echouee-vide.png` });

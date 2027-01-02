@@ -2112,7 +2112,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const traitsRanges = useRef<Modele | null>(null);
   const avisTraitsRanges = useRef<string | null>(null);
   /** Avant d'ouvrir `suivant` : les traits faits sans le dessin de la Planche courante vont dans ses « Versions et jalons ». */
-  const rangerTraitsNonLus = async (suivant: IndexPlanches) => {
+  const rangementNonLus = useRef<Promise<void>>(Promise.resolve());
+  const rangerTraitsNonLus = (suivant: IndexPlanches) => {
+    // Un à la fois : un second clic attend le premier rangement, et ne range pas deux fois les mêmes traits.
+    rangementNonLus.current = rangementNonLus.current.catch(() => undefined).then(() => rangerUneFois(suivant));
+    return rangementNonLus.current;
+  };
+  const rangerUneFois = async (suivant: IndexPlanches) => {
     const id = indexRef.current.courante;
     for (;;) {
       const courant = consultationRef.current?.retour ?? histRef.current;
@@ -4920,6 +4926,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (remplacerRef.current) {
           await garderGesteQuitte(idx.courante);
           if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
+          // Seconde lecture échouée de suite : les traits faits depuis sur la feuille sont rangés, comme l'avis l'a dit.
+          const feuille = () => consultationRef.current?.retour ?? histRef.current;
+          while (plancheChargee.current === null && feuille().passe.length > 0 && traitsRanges.current !== feuille().present.modele) {
+            const traits = feuille().present.modele;
+            const nom = await rangerDeCote(idx.courante, traits, t("planche.serveur.cote.ici"));
+            if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
+            traitsRanges.current = traits;
+            if (nom) setMessage(t("planche.serveur.cote.fait", { nom }));
+          }
         }
         // Traits faits avant la première lecture réussie (échouée, ou lente) : mis de côté, le dessin gardé reprend l'écran,
         // ou l'attend derrière le jalon consulté. Un dessin gardé vide n'a rien à perdre : les traits restent.
