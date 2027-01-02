@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { deplierSection } from "./lib-gde-sections.mjs";
 const zone={id:"t03",revision:1,nature:"zone",nom:"T03",provenance:"dessin",
   geometrie:{type:"Polygon",coordinates:[[[0,0],[0,0.01],[0.01,0.01],[0,0]]]}};
-const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
+const serveur=await createServer({appType:"custom",root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
   esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]}});
 await serveur.listen();
 const origine=serveur.resolvedUrls.local[0];
