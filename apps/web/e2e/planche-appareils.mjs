@@ -534,6 +534,56 @@ try {
   await page.unroute("**/sandbox/planches/pautreappareil03/versions");
   check("la même chose pendant l'ouverture d'une autre : gardé sous la Planche à l'écran", (await faces()) === n2, `${await faces()} faces, ${n2} dessinées`);
 
+  // ——— 4 octies. Dessin gardé illisible à l'ouverture : un trait sur la feuille vide ne passe jamais par-dessus, ni en
+  // arrière-plan, ni par « Enregistrer », ni en ouvrant une autre Planche ; « Réessayer » rend le dessin et range le trait.
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  const cleGardee = `sandbox-planche-brouillon/${id}`;
+  const surLeCompte = async () => (await serveur()).find((p) => p.id === id)?.version;
+  const etatGarde = async () => JSON.stringify([await garde(cleGardee), await surLeCompte()]);
+  const facesGardees = await faces();
+  const intact = await etatGarde();
+  await page.addInitScript((cle) => { if (sessionStorage.getItem("lecture-refusee")) window.refuserLecture(cle, 0); }, cleGardee);
+  const ouvrirIllisible = async () => {
+    await page.evaluate(() => sessionStorage.setItem("lecture-refusee", "1"));
+    await page.reload();
+    await page.locator("[data-planche-sauvegarde-erreur]").waitFor();
+    await page.evaluate(() => { sessionStorage.removeItem("lecture-refusee"); window.sansMinuterie = false; });
+    await rectangle(0.5, 0.5);
+  };
+  // L'état gardé se lit par une base ouverte sans le refus : la recette le lève le temps de sa lecture.
+  const sansRefus = async (lire) => {
+    await page.evaluate(() => { window.refusEnCours = window.lectureEchoue; window.lectureEchoue = null; });
+    const r = await lire();
+    await page.evaluate(() => { window.lectureEchoue = window.refusEnCours; });
+    return r;
+  };
+  await ouvrirIllisible();
+  check("dessin illisible à l'ouverture : la feuille est vide, le trait s'y pose", (await faces()) === 1, `${await faces()} face`);
+  await enArrierePlan(page);
+  await page.waitForTimeout(1500);
+  check("dessin illisible, un trait, page en arrière-plan : le dessin gardé est intact ici et sur le compte", (await sansRefus(etatGarde)) === intact);
+  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }));
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='enregistrer']").click();
+  await page.waitForTimeout(1000);
+  check("« Enregistrer » : intact aussi, et l'erreur reste affichée", (await sansRefus(etatGarde)) === intact && (await page.locator("[data-planche-sauvegarde-erreur]").isVisible()));
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await page.locator("[data-planche-sauvegarde-erreur] button").click();
+  await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n, facesGardees);
+  check("« Réessayer » : le dessin gardé revient, et le trait est rangé dans « Versions et jalons »", (await page.locator("[data-sandbox-planche]").innerText()).includes("« Version de ce navigateur, mise de côté »".replaceAll("« ", "«\u00a0").replaceAll(" »", "\u00a0»")));
+  await page.waitForTimeout(1000);
+  check("après « Réessayer » : le dessin écrit est celui d'avant", Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length === facesGardees);
+  await ouvrirIllisible();
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir]:not([data-planche-ouvrir='${id}'])`).first().click();
+  await page.waitForFunction((x) => document.querySelector("[data-planche-affichee]")?.getAttribute("data-planche-affichee") !== x, id);
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  check("ouvrir une autre Planche sur un dessin illisible : il reste intact", Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length === facesGardees);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  check("rouvert ensuite, le dessin est entier", (await faces()) === facesGardees, `${await faces()} faces sur ${facesGardees}`);
+
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
   await ouvrirListe();
