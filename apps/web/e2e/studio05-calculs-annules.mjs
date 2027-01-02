@@ -198,6 +198,8 @@ async function recette(browser, langue, viewport) {
 
   await famille("03");
   const lire = bouton(studio, "Lire le profil"), profil = lire.locator("xpath=ancestor::article[1]");
+  // L'analyse se charge à sa première ouverture : les cinq champs sont attendus avant d'être lus.
+  await profil.locator('input:not([type="hidden"])').nth(4).waitFor();
   const champs = await profil.locator('input:not([type="hidden"])').all();
   for (const [i, v] of ["1", "1", "1.001", "1.001", "10"].entries()) await champs[i].fill(v);
   await eprouver({ nom: "profil", racine: profil, lancer: lire, valeur: (n) => `Profil ${n} de recette`, motif: "Profil indisponible." });
