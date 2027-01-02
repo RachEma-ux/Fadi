@@ -17,6 +17,7 @@ const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
 await publierOccupationFictive();
 const serveur = await createServer({
+  appType: "custom",
   root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-gde-catalogue-hote.tsx"] },
 });
