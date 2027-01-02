@@ -2098,8 +2098,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   /** La même, pour écrire : rien tant qu'aucun dessin n'a été relu, sinon un trait passerait par-dessus celui qui est gardé. */
   const idAEcrire = (): string | null => (plancheChargee.current ? idAffichee() : null);
-  /** La lecture a échoué : un trait fait depuis n'est pas l'état de la Planche. */
-  const lectureEchouee = useRef(false);
   /** Une autre Planche s'ouvre, son dessin n'est pas encore à l'écran : la phrase à montrer à qui veut copier ou publier celui-ci. */
   const avisOuverture = (): string | null =>
     idAffichee() === indexRef.current.courante ? null : t("planche.sb.en-ouverture", { nom: nomAffiche(plancheDe(indexRef.current)) });
@@ -4885,20 +4883,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await garderGesteQuitte(idx.courante);
           if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
         }
-        // Traits faits sur la feuille restée vide après une lecture échouée : mis de côté, le dessin gardé reprend l'écran.
-        if (lectureEchouee.current && !remplacerRef.current && m && !consultationRef.current && histRef.current.passe.length > 0) {
+        // Traits faits avant la première lecture réussie (échouée, ou lente) : mis de côté, le dessin gardé reprend l'écran,
+        // ou l'attend derrière le jalon consulté. Un dessin gardé vide n'a rien à perdre : les traits restent.
+        const courant = () => consultationRef.current?.retour ?? histRef.current;
+        if (plancheChargee.current === null && !remplacerRef.current && m && !contenuDessin(m).vide && courant().passe.length > 0) {
           let traits: Modele;
           let nom: string | null;
           do {
-            traits = histRef.current.present.modele;
+            traits = courant().present.modele;
             nom = await rangerDeCote(idx.courante, traits, t("planche.serveur.cote.ici"));
             if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
-          } while (histRef.current.present.modele !== traits); // Un trait de plus pendant le rangement : rangé aussi.
+          } while (courant().present.modele !== traits); // Un trait de plus pendant le rangement : rangé aussi.
           if (nom) setMessage(t("planche.serveur.cote.fait", { nom }));
-          poserHistorique(historiqueInitial(m), { envoyer: false });
-          poserDans(undefined, undefined, { restaurer: true });
+          const consulte = consultationRef.current;
+          if (consulte?.retour) {
+            consultationRef.current = { ...consulte, retour: historiqueInitial(m) };
+            setConsultation(consultationRef.current);
+          } else {
+            poserHistorique(historiqueInitial(m), { envoyer: false });
+            poserDans(undefined, undefined, { restaurer: true });
+          }
         }
-        lectureEchouee.current = false;
         journalRef.current = journal;
         if (remplacerRef.current) {
           // Changement de Planche : le dessin, l'historique, la sélection et l'objet ouvert sont ceux de la nouvelle Planche.
@@ -4934,7 +4939,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       } catch {
         if (annule) return;
         setEtatSauvegarde("erreur");
-        lectureEchouee.current = true;
         setRelue({ id: indexRef.current.courante, lu: false });
         finirOuverture();
         apresRemplacementRef.current?.();

@@ -584,6 +584,41 @@ try {
   await affichee(id);
   check("rouvert ensuite, le dessin est entier", (await faces()) === facesGardees, `${await faces()} faces sur ${facesGardees}`);
 
+  // Lecture lente, sans échec : un trait posé avant la réponse ne remplace pas le dessin gardé non plus.
+  const calme = () => page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  const gardeesMaintenant = async () => Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length;
+  await calme();
+  await page.addInitScript((cle) => { if (sessionStorage.getItem("lecture-lente")) window.retenirLecture(cle); }, cleGardee);
+  await page.evaluate(() => sessionStorage.setItem("lecture-lente", "1"));
+  await page.reload();
+  await page.waitForFunction(() => !!window.fadiPlanche && window.lecturesRetenues() > 0);
+  await rectangle(0.5, 0.5);
+  await page.evaluate(() => { sessionStorage.removeItem("lecture-lente"); window.rendreLecture(); });
+  await affichee(id);
+  await calme();
+  check("lecture lente, un trait avant la réponse : le dessin gardé reprend l'écran et reste écrit", (await faces()) === facesGardees && (await gardeesMaintenant()) === facesGardees, `${await faces()} faces à l'écran, ${await gardeesMaintenant()} gardées, ${facesGardees} attendues`);
+
+  // « Réessayer » pendant la consultation d'un jalon : au retour, c'est le dessin gardé qui revient, pas le trait.
+  const deuxTemps = async (touche) => {
+    await vue.focus();
+    await page.keyboard.press("Control+Shift+Space");
+    await page.locator("[data-planche-deux-temps]").waitFor();
+    await page.keyboard.press(touche);
+  };
+  const consultation = page.locator("[data-planche-consultation]");
+  await ouvrirIllisible();
+  await deuxTemps("v");
+  await page.locator("[data-planche-versions-jalon]").first().locator("button").first().click();
+  await deuxTemps("g");
+  await consultation.waitFor();
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await page.locator("[data-planche-sauvegarde-erreur] button").click();
+  await affichee(id);
+  await deuxTemps("g");
+  await consultation.waitFor({ state: "detached" });
+  await calme();
+  check("« Réessayer » pendant la consultation d'un jalon, puis retour : le dessin gardé revient et reste écrit", (await faces()) === facesGardees && (await gardeesMaintenant()) === facesGardees, `${await faces()} faces à l'écran, ${await gardeesMaintenant()} gardées, ${facesGardees} attendues`);
+
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
   await ouvrirListe();
