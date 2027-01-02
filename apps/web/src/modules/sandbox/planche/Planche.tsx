@@ -1732,7 +1732,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** (Protocole 1.3) Précision lue par les extensions à chaque appel (`unites.lire`). */
   const precisionRef = useRef(precision);
   precisionRef.current = precision;
-  const [camera, setCamera] = useState<{ projection: "perspective" | "parallele"; champDeVision: number; verticales: boolean }>({ projection: "perspective", champDeVision: 35, verticales: false });
+  const [camera, setCamera] = useState<{ projection: "perspective" | "parallele"; champDeVision: number; verticales: boolean }>({ projection: "perspective", champDeVision: 35, verticales: true });
   /** (PL1-221) Verticales droites demandées, mais regard trop incliné pour les tenir. */
   const [regardIncline, setRegardIncline] = useState(false);
   // Cas 2, lot 4 : scène rappelée, pas et échelle de la coupe, gabarits d'agence du compte (lus en base à l'ouverture du
@@ -1966,8 +1966,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [volet, setVolet] = useState(false);
   // Rail d'outils replié par défaut (pictogrammes seuls, libellés en info-bulle) ; « » » affiche les libellés.
   const [outilsReplies, setOutilsReplies] = useState(true);
-  // Téléphone : icônes seules au départ (les étiquettes recouvraient le dessin) ; « « » les affiche.
-  const [colonneRepliee, setColonneRepliee] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
+  // Colonne de droite : icônes seules au départ, sur tous les écrans ; « « » affiche les noms, et ce choix est mémorisé.
+  const [colonneRepliee, setColonneRepliee] = useState(() => etatUi.get().colonneRepliee);
+  const basculerColonne = (): void => {
+    setColonneRepliee(!colonneRepliee);
+    etatUi.set({ colonneRepliee: !colonneRepliee });
+  };
   const colonneRef = useRef<HTMLElement | null>(null);
   // Lot 5 : préférences d'outils du compte (profil, barre gauche, favoris, regroupements), copie locale hors connexion.
   const prefsSandbox = usePreferencesSandbox();
@@ -4653,7 +4657,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // ou barre flottante selon ELLE, jamais selon la page restée derrière.
     const hote = racineRef.current?.ownerDocument.defaultView ?? window;
     const mq = hote.matchMedia("(max-width: 760px)");
-    // En passant au format téléphone (rotation, fenêtre rétrécie), la colonne se replie aussi en icônes.
+    // En passant au format téléphone (rotation, fenêtre rétrécie), la colonne se replie aussi en icônes, sans changer le choix mémorisé.
     const maj = () => {
       setEtroit(mq.matches);
       if (mq.matches) setColonneRepliee(true);
@@ -4769,6 +4773,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     vueRef.current = v;
+    // La Planche s'ouvre en perspective à verticales droites ; une scène rappelée garde sa propre projection.
+    v.verticalesDroites = true;
+    setCamera(cameraDeLaVue(v));
     v.poserRepereTravail(histContexteRef.current.courant.repere);
     v.poserTriade(etatUi.get().triade, t("planche.reperes.triade", { repere: t(etatUi.get().triade.represente === "modele" ? "planche.reperes.affichage.represente.modele" : "planche.reperes.affichage.represente.travail") }));
     v.majModele(histRef.current.present.modele);
@@ -6033,7 +6040,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Téléphone (aucune fenêtre séparée) : la Planche couvre tout l'écran du navigateur avec la mise en page large, comme la
   // « version ordinateur » — la balise viewport impose une largeur de mise en page (au moins 980 px, plus en position
   // couchée : ecran-large.ts) que le navigateur réduit à l'écran ; les règles « écran large » s'appliquent (bandeau,
-  // colonne et libellés, bande du bas) et rien ne déborde. Pas de plein écran du navigateur : il rétablirait la largeur
+  // colonne, bande du bas) et rien ne déborde. Pas de plein écran du navigateur : il rétablirait la largeur
   // de l'appareil (donc la mise en page téléphone). « Quitter » rétablit la balise et la Planche dans la page.
   const detacherEcranLarge = useCallback((racine: HTMLElement): boolean => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
@@ -6051,7 +6058,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     window.addEventListener("resize", maj);
     // Styles en ligne : la même Planche sert le Sandbox et l'Atelier (feuilles différentes).
     racine.style.cssText += ";position:fixed;inset:0;z-index:2147483000;width:auto;height:auto;margin:0;border-radius:0";
-    setColonneRepliee(false);
     setDetache("plein-ecran");
     setMessage(null);
     return true;
@@ -20592,7 +20598,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {/* Chevron plier / déplier (comme SketchUp) : à mi-hauteur, au bord gauche de la colonne ; avec une souris, il apparaît
           au survol de la colonne ou du chevron et au clavier (focus) ; sur écran tactile (pas de survol), un toucher sur la
           colonne ou sur lui le fait paraître environ 3 s (`colonne-touchee`). */}
-      <button type="button" className="planche-colonne-bascule" onPointerDown={toucherColonne} aria-expanded={!colonneRepliee} onClick={() => setColonneRepliee(!colonneRepliee)} title={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} aria-label={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} data-planche-colonne-bascule>
+      <button type="button" className="planche-colonne-bascule" onPointerDown={toucherColonne} aria-expanded={!colonneRepliee} onClick={basculerColonne} title={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} aria-label={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} data-planche-colonne-bascule>
         <IconeSandbox nom={colonneRepliee ? "replier" : "deplier"} />
       </button>
       {/* Famille F02 (lots 0 à 6) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}

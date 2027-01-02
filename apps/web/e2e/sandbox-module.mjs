@@ -823,7 +823,10 @@ planche.mettreAEchelle([20,20,0], 2);`;
   await plancheChargee(large.page, "téléphone, version ordinateur");
   const r7 = large.page.locator("[data-sandbox-page] [data-sandbox-planche]");
   const repos7 = await r7.evaluate((r) => ({ opacite: Number(getComputedStyle(r.querySelector("[data-planche-colonne-bascule]")).opacity) }));
-  check("téléphone, version ordinateur : colonne dépliée au départ", (await r7.evaluate((r) => r.querySelector("[data-planche]").classList.contains("colonne-repliee"))) === false);
+  const repliee7 = () => r7.evaluate((r) => r.querySelector("[data-planche]").classList.contains("colonne-repliee"));
+  check("téléphone, version ordinateur : colonne pliée au départ (icônes seules)", await repliee7());
+  const camera7 = await large.page.evaluate(() => window.fadiPlanche.camera());
+  check("la Planche s'ouvre en perspective, verticales droites", camera7.projection === "perspective" && camera7.verticales === true, JSON.stringify(camera7));
   await toucherColonneEtChevron(large.page, r7, "téléphone, version ordinateur", repos7);
   // Captures : repos (chevron caché), puis chevron paru après un toucher sur la colonne (Styles ouvert).
   await large.page.screenshot({ path: join(OUT, "sandbox-telephone-large-repos.png") });
@@ -832,13 +835,17 @@ planche.mettreAEchelle([20,20,0], 2);`;
   await large.page.screenshot({ path: join(OUT, "sandbox-telephone-large-chevron.png") });
   await r7.locator("[data-planche-colonne-bascule]").tap();
   await large.page.waitForTimeout(300);
-  await large.page.screenshot({ path: join(OUT, "sandbox-telephone-large-repliee.png") });
+  await large.page.screenshot({ path: join(OUT, "sandbox-telephone-large-depliee.png") });
+  check("téléphone, version ordinateur : le chevron déplie la colonne", !(await repliee7()));
+  await large.page.reload();
+  await plancheChargee(large.page, "colonne dépliée, page rechargée");
+  check("colonne dépliée à la main : le choix est retenu après rechargement", !(await repliee7()));
 
   surSandbox = false;
   await large.context.close();
 
   // 8. Planche détachée au téléphone (demande du 24 novembre 2026) : la Planche couvre l'écran du navigateur, en mise en
-  // page large (bandeau, barre de gauche, colonne avec libellés, bande du bas) réduite à l'écran (balise viewport) ;
+  // page large (bandeau, barre de gauche, colonne en icônes, bande du bas) réduite à l'écran (balise viewport) ;
   // aucun composant ne manque, rien ne déborde.
   for (const [nom, viewport] of [["téléphone détaché", { width: 412, height: 915 }], ["téléphone détaché couché", { width: 915, height: 412 }]]) {
     const d = await nouvellePage(viewport, { hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -863,7 +870,7 @@ planche.mettreAEchelle([20,20,0], 2);`;
         vue: [innerWidth, innerHeight], planche: [Math.round(b.width), Math.round(b.height)], large: !matchMedia("(max-width: 760px)").matches,
         deborde: b.right > innerWidth + 1 || b.bottom > innerHeight + 1,
         bandeau: dedans("[data-planche-bandeau]"), outils: r.querySelectorAll('.planche-outils[role="toolbar"] [data-planche-outil]').length,
-        colonne: [...r.querySelectorAll("[data-planche-panneau-icone]")].map((e) => e.getAttribute("data-planche-panneau-icone")), libelles: !r.classList.contains("colonne-repliee"),
+        colonne: [...r.querySelectorAll("[data-planche-panneau-icone]")].map((e) => e.getAttribute("data-planche-panneau-icone")), repliee: r.classList.contains("colonne-repliee"),
         pied: dedans("[data-planche-pied]"), mesures: dedans("[data-planche-pied] input"), colonneDedans: dedans(".planche-colonne"),
         // Barre de gauche et colonne entières, sans défilement : aucun outil ni panneau caché.
         entieres: [".planche-outils", ".planche-colonne"].every((sel) => { const e = r.querySelector(sel); return e && e.scrollHeight <= e.clientHeight + 1; }),
@@ -886,7 +893,7 @@ planche.mettreAEchelle([20,20,0], 2);`;
     });
     const couche = mesure.vue[0] > mesure.vue[1];
     check(`${nom} : la Planche remplit exactement l'écran, rien ne déborde`, Math.abs(mesure.planche[0] - mesure.vue[0]) <= 1 && Math.abs(mesure.planche[1] - mesure.vue[1]) <= 1 && !mesure.deborde, JSON.stringify(mesure));
-    check(`${nom} : mise en page large — bandeau, barre de gauche, colonne avec libellés, bande du bas et Mesures`, mesure.large && mesure.bandeau && mesure.outils >= 6 && JSON.stringify(mesure.colonne) === JSON.stringify(PANNEAUX_COLONNE_ATTENDUS) && mesure.libelles && mesure.pied && mesure.mesures && mesure.colonneDedans && (couche ? mesure.outilsEntiers && (mesure.entieres || mesure.colonneDefileJusquauBout) : mesure.entieres), JSON.stringify(mesure));
+    check(`${nom} : mise en page large — bandeau, barre de gauche, colonne en icônes, bande du bas et Mesures`, mesure.large && mesure.bandeau && mesure.outils >= 6 && JSON.stringify(mesure.colonne) === JSON.stringify(PANNEAUX_COLONNE_ATTENDUS) && mesure.repliee && mesure.pied && mesure.mesures && mesure.colonneDedans && (couche ? mesure.outilsEntiers && (mesure.entieres || mesure.colonneDefileJusquauBout) : mesure.entieres), JSON.stringify(mesure));
     await d.page.screenshot({ path: join(OUT, `sandbox-${nom.replaceAll(" ", "-").normalize("NFD").replace(/[^\w-]/g, "")}.png`) });
     // Le chevron de la colonne se comporte comme dans la page : caché, puis paru au toucher de la colonne.
     const vuChevron = () => rd.locator("[data-planche-colonne-bascule]").evaluate((k) => getComputedStyle(k).visibility === "visible");

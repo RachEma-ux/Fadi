@@ -107,6 +107,8 @@ export interface EtatUi {
   barreActionsVisible: boolean;
   /** Barres d'opérations flottantes de la Planche (D-198) : affichées et positions, mémorisées sur l'appareil. */
   barresOutils: EtatBarresOutils;
+  /** Colonne de droite de la Planche pliée (icônes seules) : au départ oui ; le choix de la personne est mémorisé sur l'appareil. */
+  colonneRepliee: boolean;
   /** Barre « Axes et repères » (chantier Axes, AX-2) : affichée et position (coin haut gauche, px), mémorisées sur l'appareil. */
   barreReperes: { visible: boolean; position: { x: number; y: number } | null };
   /** Triade d'orientation (chantier Axes, AX-3) : visible, coin, repère représenté, incluse dans l'image exportée. */
@@ -146,7 +148,7 @@ export function lireBarreReperes(v: unknown): EtatUi["barreReperes"] {
 
 const CLE_PREFS = "fadi.sandbox.prefs";
 
-const CLES_PERSISTEES = ["affichage", "accrochages", "favoris", "parametresOutil", "filtres", "ensembles", "stylesClasses", "disposition", "outilsReplies", "navigation", "raccourcis", "ombres", "barreActions", "barreActionsVisible", "barresOutils", "barreReperes", "triade", "rappelerRepereScene", "coordonneesExport"] as const;
+const CLES_PERSISTEES = ["affichage", "accrochages", "favoris", "parametresOutil", "filtres", "ensembles", "stylesClasses", "disposition", "outilsReplies", "navigation", "raccourcis", "ombres", "barreActions", "barreActionsVisible", "barresOutils", "colonneRepliee", "barreReperes", "triade", "rappelerRepereScene", "coordonneesExport"] as const;
 
 function lirePrefs(): Partial<Pick<EtatUi, (typeof CLES_PERSISTEES)[number]>> {
   try {
@@ -201,6 +203,7 @@ let etat: EtatUi = {
   barreActions: lirePosition(prefs.barreActions),
   barreActionsVisible: prefs.barreActionsVisible !== false,
   barresOutils: lireBarresOutils(prefs.barresOutils),
+  colonneRepliee: prefs.colonneRepliee !== false,
   barreReperes: lireBarreReperes(prefs.barreReperes),
   triade: lireTriade(prefs.triade),
   rappelerRepereScene: prefs.rappelerRepereScene === true,
