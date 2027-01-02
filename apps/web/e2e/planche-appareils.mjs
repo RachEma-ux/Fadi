@@ -578,6 +578,8 @@ try {
   await page.locator(`[data-planche-ouvrir]:not([data-planche-ouvrir='${id}'])`).first().click();
   await page.waitForFunction((x) => document.querySelector("[data-planche-affichee]")?.getAttribute("data-planche-affichee") !== x, id);
   await page.evaluate(() => { window.lectureEchoue = null; });
+  const ranges = await message("sont rangés dans ses");
+  check("ouvrir une autre Planche sur un dessin illisible : les traits faits dessus sont rangés, et c'est dit", /ouverte\. Les traits faits sans le dessin de « .+ » sont rangés dans ses « Versions et jalons »\.$/.test(ranges), ranges);
   check("ouvrir une autre Planche sur un dessin illisible : il reste intact", Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length === facesGardees);
   await ouvrirListe();
   await page.locator(`[data-planche-ouvrir='${id}']`).click();
@@ -618,6 +620,107 @@ try {
   await consultation.waitFor({ state: "detached" });
   await calme();
   check("« Réessayer » pendant la consultation d'un jalon, puis retour : le dessin gardé revient et reste écrit", (await faces()) === facesGardees && (await gardeesMaintenant()) === facesGardees, `${await faces()} faces à l'écran, ${await gardeesMaintenant()} gardées, ${facesGardees} attendues`);
+
+  // Une autre Planche ne se lit pas : l'écran tient encore celle qu'on quittait. L'avis le dit et reste après un trait et un
+  // passage en arrière-plan ; la choisir de nouveau la relit.
+  const avisLecture = page.locator("[data-planche-sauvegarde-erreur]");
+  const autreGardee = await garde("sandbox-planche-brouillon");
+  const facesAutre = Object.keys(JSON.parse(autreGardee).modele.racine.faces).length;
+  check("les deux Planches n'ont pas le même nombre de faces", facesAutre !== facesGardees && facesAutre !== facesGardees + 1, `${facesAutre} et ${facesGardees}`);
+  await page.evaluate(() => window.refuserLecture("sandbox-planche-brouillon", 0));
+  await ouvrirListe();
+  await page.locator("[data-planche-ouvrir='brouillon']").click();
+  await avisLecture.waitFor();
+  check("et rien ne la dit « ouverte »", !(await page.locator("[data-planche-message]").allTextContents()).some((x) => x.includes("ouverte")));
+  await page.screenshot({ path: `${OUT}/lecture-echouee-autre.png` });
+  // L'avis reste : panneau ouvert, il ne couvre ni son titre, ni sa croix, ni la fin de sa liste, à toutes les largeurs.
+  const taille = page.viewportSize();
+  if (!(await page.locator("[data-planche-panneau='versions-jalons']").count())) await deuxTemps("v");
+  for (const [width, height] of [[1440, 900], [900, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator("[data-planche-vue]").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${OUT}/lecture-echouee-panneau-${width}.png` });
+    const vu = await page.evaluate(() => {
+      const panneau = document.querySelector("[data-planche-panneau='versions-jalons']"), avis = document.querySelector("[data-planche-sauvegarde-erreur]");
+      const touche = (e) => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.x + Math.min(r.width / 2, 40), r.y + r.height / 2); return !!x && (e.contains(x) || x.contains(e)); };
+      const a = avis.getBoundingClientRect(), p = panneau.getBoundingClientRect();
+      const r = { couvre: a.left < p.right && a.right > p.left && a.top < p.bottom && a.bottom > p.top, titre: touche(panneau.querySelector("h3")), croix: touche(panneau.querySelector(".canevas-fermer")), avis: touche(avis.querySelector("span")) && touche(avis.querySelector("button")) && avis.clientHeight > 40 && avis.scrollHeight <= avis.clientHeight + 1, hauteur: Math.round(p.height) };
+      panneau.scrollTop = panneau.scrollHeight;
+      const fin = [...panneau.querySelectorAll("p, li, button")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height > 0).at(-1);
+      return { ...r, fin: touche(fin) };
+    });
+    check(`${width} px, panneau ouvert : l'avis laisse voir et toucher le titre, la croix et la fin de la liste`, !vu.couvre && vu.titre && vu.croix && vu.avis && vu.fin && vu.hauteur > 200, JSON.stringify(vu));
+  }
+  await page.setViewportSize(taille);
+  await rectangle(0.3, 0.3);
+  const facesQuittee = await faces();
+  await enArrierePlan(page);
+  for (const fin = Date.now() + 10000; (await gardeesMaintenant()) !== facesQuittee && Date.now() < fin;) await page.waitForTimeout(50);
+  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }));
+  await page.waitForTimeout(500);
+  const dit = ((await avisLecture.count()) ? await texte("[data-planche-sauvegarde-erreur]") : "aucun avis");
+  check("autre Planche illisible, un trait, arrière-plan : le trait reste à la Planche à l'écran et l'avis le dit encore", (await gardeesMaintenant()) === facesQuittee && /n'a pas pu être lue\. .*À l'écran : « .+ », vos traits y restent\./.test(dit), dit);
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await ouvrirListe();
+  await page.locator("[data-planche-ouvrir='brouillon']").click();
+  await affichee("brouillon");
+  await calme();
+  check("choisie de nouveau, elle s'ouvre, entière, et l'avis part", (await faces()) === facesAutre && isDeepStrictEqual(facesDe(await garde("sandbox-planche-brouillon")), facesDe(autreGardee)) && (await avisLecture.count()) === 0, `${await faces()} faces sur ${facesAutre}, ${await avisLecture.count()} avis`);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  await calme();
+
+  // Deux Planches illisibles de suite : les traits faits sur chaque feuille sont rangés chez la bonne, une seule fois même
+  // quand la seconde est choisie par un double clic.
+  const jalonsDe = (x) => page.evaluate((x) => new Promise((ok, non) => {
+    const o = indexedDB.open("fadi-local");
+    o.onerror = () => non(o.error);
+    o.onsuccess = () => { const q = o.result.transaction("keyValue").objectStore("keyValue").getAllKeys(); q.onerror = () => non(q.error); q.onsuccess = () => { o.result.close(); ok(q.result.filter((k) => String(k).startsWith(`sandbox-planche-jalon/${x}/`)).length); }; };
+  }), x);
+  const [jalonsPremiere, jalonsSeconde] = [await jalonsDe(id), await jalonsDe("brouillon")];
+  await ouvrirIllisible();
+  // Un dessin déjà rangé ne l'est pas deux fois : un second trait le rend nouveau.
+  await rectangle(0.65, 0.35);
+  await page.evaluate(() => window.refuserLecture("sandbox-planche-brouillon", 0));
+  await ouvrirListe();
+  await page.locator("[data-planche-ouvrir='brouillon']").evaluate((b) => { b.click(); b.click(); });
+  for (const fin = Date.now() + 10000; !(await texte("[data-planche-sauvegarde-erreur]")).includes("Brouillon") && Date.now() < fin;) await page.waitForTimeout(50);
+  await page.waitForTimeout(500);
+  await rectangle(0.3, 0.3);
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await page.locator("[data-planche-sauvegarde-erreur] button").click();
+  await affichee("brouillon");
+  await calme();
+  const [rangesPremiere, rangesSeconde] = [(await jalonsDe(id)) - jalonsPremiere, (await jalonsDe("brouillon")) - jalonsSeconde];
+  check("deux Planches illisibles de suite, double clic : chaque trait est rangé une fois, chez la sienne", rangesPremiere === 1 && rangesSeconde === 1 && (await faces()) === facesAutre, `${rangesPremiere} et ${rangesSeconde} rangés, ${await faces()} faces sur ${facesAutre}`);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  await calme();
+
+  // « Enregistrer sous » après une lecture échouée : la copie s'enregistre ensuite toute seule, l'original reste intact.
+  await ouvrirIllisible();
+  await page.screenshot({ path: `${OUT}/lecture-echouee-vide.png` });
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='enregistrer-sous']").click();
+  await page.locator("[data-planche-volet-nom]").fill("Copie de secours");
+  await page.locator("[data-planche-volet-valider]").click();
+  await avisLecture.waitFor({ state: "detached" });
+  await calme();
+  await rectangle(0.65, 0.35);
+  const copie = JSON.parse(await garde("sandbox-planches-index")).courante;
+  for (const fin = Date.now() + 10000; Object.keys(JSON.parse(await garde(`sandbox-planche-brouillon/${copie}`)).modele.racine.faces).length !== 2 && Date.now() < fin;) await page.waitForTimeout(50);
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  check("« Enregistrer sous » après une lecture échouée : la copie s'enregistre toute seule, l'original est intact", copie !== id && Object.keys(JSON.parse(await garde(`sandbox-planche-brouillon/${copie}`)).modele.racine.faces).length === 2 && (await gardeesMaintenant()) === facesQuittee);
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='supprimer']").click();
+  await page.locator("[data-planche-menu-volet='supprimer'] [data-planche-volet-valider]").click();
+  await page.waitForFunction((x) => document.querySelector("[data-planche-affichee]")?.getAttribute("data-planche-affichee") !== x, copie);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
 
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));

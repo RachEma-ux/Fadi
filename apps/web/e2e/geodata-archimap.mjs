@@ -231,9 +231,49 @@ try {
     };
     // Une couche importée reçoit ses codes de Fadi : 1, 2, 3, dans l'ordre du fichier.
     assert.deepEqual((await peintre.lire(`couches/${trois.coucheId}/categories`)).categories.map((k) => k.code), ["1", "2", "3"]);
+    /**
+     * Ordre rare, rendu certain : la carte enregistrée est reçue, puis le moteur est créé avant que React ait rendu la page.
+     * Le module du moteur attend la réponse, et les tâches de React attendent la toile du moteur.
+     */
+    const moteurAvantRendu = async (page, id) => {
+      let recue, retenus = 0;
+      const reponse = new Promise((r) => { recue = r; });
+      await page.exposeFunction("fadiCarteRecue", () => recue());
+      await page.addInitScript((id) => {
+        let retenir = false;
+        const attente = [], Canal = window.MessageChannel, lire = Response.prototype.json;
+        window.MessageChannel = class extends Canal {
+          constructor() {
+            super();
+            // Retenir à la remise, pas à l'envoi : une tâche déjà partie rendrait la page.
+            const { set } = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage");
+            Object.defineProperty(this.port1, "onmessage", { set: (f) => set.call(this.port1, (e) => { if (retenir) attente.push(() => f(e)); else f(e); }) });
+          }
+        };
+        Response.prototype.json = async function () {
+          const corps = await lire.call(this);
+          if (this.url.endsWith(`/cartes/${id}`)) { retenir = true; void window.fadiCarteRecue(); }
+          return corps;
+        };
+        new MutationObserver(() => {
+          if (!retenir || !document.querySelector("canvas.maplibregl-canvas")) return;
+          retenir = false;
+          window.fadiRetenus = attente.length;
+          for (const f of attente.splice(0)) f();
+        }).observe(document, { childList: true, subtree: true });
+      }, id);
+      await page.route(/\/assets\/moteur-maplibre-[^/]*\.js$/, async (route) => { retenus += 1; await reponse; await route.continue(); });
+      page.verifierOrdre = async () => {
+        assert.equal(retenus, 1, "le module du moteur a attendu la carte");
+        assert.ok((await page.evaluate(() => window.fadiRetenus)) > 0, "le moteur est né avant le rendu de la carte reçue");
+      };
+    };
     /** Couleurs peintes au centre des trois carrés, puis entre deux carrés (le fond), lues dans l'image de la page. */
-    const couleurs = async (carte, sansCode) => {
-      const page = await peintre.page.context().newPage();
+    const couleurs = async (carte, sansCode, avantRendu = false) => {
+      // Le service worker garde le module du moteur : sans lui, l'ordre des réponses se règle.
+      const page = avantRendu ? await (await browser.newContext({ storageState: await peintre.page.context().storageState(), viewport: { width: 1280, height: 900 }, serviceWorkers: "block" })).newPage()
+        : await peintre.page.context().newPage();
+      if (avantRendu) await moteurAvantRendu(page, carte.id);
       await page.route(`**/couches/${trois.coucheId}/categories`, async (route) => {
         const r = await route.fetch(), corps = await r.json();
         await route.fulfill({ response: r, json: { categories: corps.categories.filter((k) => k.code !== sansCode) } });
@@ -262,8 +302,9 @@ try {
         avant = cle;
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       }
-      if (captures) await page.screenshot({ path: `${captures}/c01-${carte.id === cartes.simple.id ? "unie" : sansCode ? "non-reconnue" : "categories"}.png` });
-      await page.close();
+      await page.verifierOrdre?.();
+      if (captures) await page.screenshot({ path: `${captures}/c01-${avantRendu ? "moteur-avant-rendu" : carte.id === cartes.simple.id ? "unie" : sansCode ? "non-reconnue" : "categories"}.png` });
+      await (avantRendu ? page.context() : page).close();
       return lues;
     };
     const unie = await couleurs(cartes.simple, null);
@@ -271,6 +312,7 @@ try {
     const parCategorie = await couleurs(cartes.categories, null);
     assert.equal(new Set(parCategorie).size, 3, `trois catégories distinctes : ${parCategorie}`);
     assert.ok(!parCategorie.includes(unie[0]), "aucune catégorie reconnue ne prend la couleur par défaut");
+    assert.deepEqual(await couleurs(cartes.categories, null, true), parCategorie, "carte reçue avant la création du moteur : même vue, mêmes couleurs");
     const sansC = await couleurs(cartes.categories, "3");
     assert.deepEqual(sansC, [parCategorie[0], parCategorie[1], unie[0]], "la catégorie non reconnue prend la couleur par défaut, les autres gardent la leur");
     ligne("C01", "constat", "couleur par défaut, catégories distinctes, catégorie non reconnue à la couleur par défaut");

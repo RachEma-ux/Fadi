@@ -307,6 +307,11 @@
 /* Alerte qui reste jusqu'à la reprise : au téléphone, au-dessus du bouton Agents, entre les deux colonnes d'outils, pour ne
    pas couvrir la barre d'actions pendant ce temps. */
 @media (max-width: 760px) {
+  .sandbox-planche .planche-lecture-echouee {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sandbox-planche .planche-lecture-echouee,
   .sandbox-planche .planche-infos-non-lues {
     top: auto;
     bottom: 7.5rem;
@@ -314,6 +319,56 @@
     right: 4rem;
     max-width: none;
     transform: none;
+  }
+}
+/* Lecture échouée, panneau ouvert : l'avis reste affiché, il ne couvre donc ni le titre, ni la croix, ni la liste du panneau.
+   Le panneau se raccourcit et l'avis passe dessous, au-dessus du bouton Agents ; à côté d'un panneau de largeur ordinaire, quand la place y est, l'avis
+   va plutôt à sa gauche et le panneau garde sa hauteur. */
+.sandbox-planche .planche:has(.planche-lecture-echouee):has(.planche-panneau) {
+  --lecture-h: 5rem;
+  --lecture-haut: auto;
+  --lecture-bas: calc(var(--pied-h, 5.5rem) + 4.2rem);
+  --lecture-gauche: 4.6rem;
+  --lecture-droite: calc(var(--colonne-l) + 1rem);
+  --lecture-panneau: calc(100% - var(--lecture-bas) - var(--lecture-h) - 1rem);
+}
+.sandbox-planche .planche:has(.planche-panneau) > .planche-lecture-echouee {
+  top: var(--lecture-haut);
+  bottom: var(--lecture-bas);
+  left: var(--lecture-gauche);
+  right: var(--lecture-droite);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 40rem;
+  max-height: var(--lecture-h);
+  margin-inline: auto;
+  overflow-y: auto;
+  transform: none;
+}
+.sandbox-planche .planche:has(.planche-lecture-echouee) .planche-panneau[data-planche-panneau] {
+  max-height: var(--lecture-panneau);
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche:has(.planche-lecture-echouee):has(.planche-panneau) {
+    --lecture-h: 9rem;
+    --lecture-bas: 7.5rem;
+    --lecture-gauche: 4.4rem;
+    --lecture-droite: 4rem;
+    --lecture-panneau: calc(100% - var(--volet-h, 5rem) - var(--lecture-bas) - var(--lecture-h) - 1rem);
+  }
+}
+@media (min-width: 1100px) {
+  .sandbox-planche .planche:has(.planche-lecture-echouee):has(.planche-panneau:not([data-planche-panneau="locaux"]):not([data-planche-panneau="bibliotheque"]):not([data-planche-panneau="plan-vectoriel"]):not([data-planche-panneau="feuilles"]):not([data-planche-panneau="elevations"]):not([data-planche-panneau="types-murs"]):not([data-planche-panneau="scinder-mur"]):not([data-planche-panneau="joindre-murs"]):not([data-planche-panneau="terrain-site"]):not([data-planche-panneau="garde-corps"]):not([data-planche-panneau="rampe"]):not([data-planche-panneau="menuiseries"]):not([data-planche-panneau="reseaux-electriques"])) {
+    --lecture-h: none;
+    --lecture-haut: 0.5rem;
+    --lecture-bas: auto;
+    --lecture-droite: calc(var(--colonne-l) + 24.5rem);
+    --lecture-panneau: calc(100% - var(--pied-h, 5.5rem) - 1.5rem);
+  }
+}
+@media (min-width: 761px) {
+  .sandbox-planche .planche:not(.outils-replies):has(.planche-lecture-echouee):has(.planche-panneau) {
+    --lecture-gauche: 12rem;
   }
 }
 /* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */

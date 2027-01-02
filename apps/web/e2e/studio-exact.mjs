@@ -54,7 +54,8 @@ try {
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.on("dialog", (d) => void d.accept());
   const requetesExact = [];
-  context.on("request", (r) => { if (/occt-wasm[^/]*\.wasm|noyau-exact\.worker/.test(r.url())) requetesExact.push(new URL(r.url()).pathname); });
+  // Ce que la page demande : la mise en cache anticipée du service worker, que Playwright 1.65 signale aussi, n'est pas un chargement.
+  context.on("request", (r) => { if (!r.serviceWorker() && /occt-wasm[^/]*\.wasm|noyau-exact\.worker/.test(r.url())) requetesExact.push(new URL(r.url()).pathname); });
   const wasmDemandes = () => requetesExact.filter((u) => u.endsWith(".wasm")).length;
   await inscrireDansLaPage(page, `studio-exact-${Date.now()}@example.com`, "studio-exact-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
