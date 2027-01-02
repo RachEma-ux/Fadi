@@ -191,6 +191,9 @@ ok(await donner("carte", cartes["Équipements"], editeur), 204, "carte 3, pour u
 const col = await lecteur.appel("GET", `${C}/${lienCol}/collection`);
 check("collection : seule la carte partagée avec elle est nommée, les autres comptées", JSON.stringify(col.body.cartes.map((k) => k.nom)) === JSON.stringify(["Accès et voirie"]) && col.body.autres === 2 && fuites(col).length === 0 && !col.texte.includes("Équipements"), col.texte);
 check("collection : cette carte s'ouvre par son propre accès", (await lecteur.appel("GET", `${C}/${col.body.cartes[0].id}/carte`)).status === 200);
+const colAuteur = await auteur.appel("GET", `${C}/${lienCol}/collection`);
+const duMembre = await Promise.all(colAuteur.body.cartes.map((k) => auteur.appel("GET", `${C}/${k.id}/carte`)));
+check("collection : son auteur ouvre chaque carte qu'elle lui propose", duMembre.length === 2 && duMembre.every((r) => r.status === 200), JSON.stringify(duMembre.map((r) => r.status)));
 for (const [nom, c] of [["l'autre membre", editeur], ["un compte sans accès", tiers]]) {
   check(`${nom} : lecture refusée`, (await c.appel("GET", `${C}/${lienJeu}/jeu`)).status === 404 && (await c.appel("GET", `${C}/${lienCol}/collection`)).status === 404 && (await c.appel("GET", `${C}/${lienCol}/etat`)).status === 404);
 }

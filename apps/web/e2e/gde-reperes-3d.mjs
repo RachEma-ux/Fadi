@@ -38,6 +38,9 @@ const toutes = Array.from({ length: 150 }, (_, i) => valeur("triangle-synthetiqu
 const duHaut = valeur("haut-synthetique", 900, [-0.002, 0.002]);
 
 const serveur = await createServer({
+  // La page vient de la recette. Sans `custom`, une demande qui échappe à l'interception reçoit la page de Fadi : Vite prépare alors
+  // toute l'application, refait ses modules et refuse les précédents, et la vue 3D ne se charge plus (#981, 2 janvier 2027).
+  appType: "custom",
   root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/gde-axonometrie-hote.tsx"] },
 });

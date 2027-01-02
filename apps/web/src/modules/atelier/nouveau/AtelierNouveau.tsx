@@ -199,7 +199,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
         if (copieEnCours.current) return "refuse";
         let issue: IssueCommandes = "refuse";
         etatUi.set({ aide: "Exemple protégé : création de la copie de travail…" });
-        copieEnCours.current = (async () => {
+        const copieFaite = (async () => {
           try {
             const copie = await api.copyProject(projectId, DRAWING_COPY_NAME);
             const c = atelierClient(copie.id);
@@ -216,7 +216,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
             copieEnCours.current = null;
           }
         })();
-        await copieEnCours.current;
+        copieEnCours.current = copieFaite;
+        await copieFaite;
         return issue;
       }
       try {
