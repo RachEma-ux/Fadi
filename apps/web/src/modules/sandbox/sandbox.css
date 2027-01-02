@@ -8536,10 +8536,10 @@
   font-size: 0.8rem;
   cursor: default;
 }
-/* Panneau ouvert : le choix de variante se range à sa gauche, jamais dessous (colonne pliée comme dépliée). */
+/* Panneau ouvert : le choix de variante se range à sa gauche, jamais dessous ; colonne dépliée, il garde sa place à droite du panneau. */
 @media (min-width: 761px) {
-  .sandbox-planche .planche:has(> .planche-panneau) .planche-variante,
-  .sandbox-planche .planche:has(> .planche-volet > .planche-panneau) .planche-variante {
+  .sandbox-planche .planche.colonne-repliee:has(> .planche-panneau) .planche-variante,
+  .sandbox-planche .planche.colonne-repliee:has(> .planche-volet > .planche-panneau) .planche-variante {
     right: calc(var(--colonne-l) + 23rem + 32px);
     max-width: calc(100% - var(--colonne-l) - 23rem - 48px - 54px - 1.5rem);
   }
