@@ -38,3 +38,19 @@ test('le job e2e doit attendre toute la matrice et vérifier son résultat', () 
   assert.match(controlerTranchesE2e(workflow({ verif: false })).erreurs.join('\n'), /ne vérifie pas le résultat/);
   assert.deepEqual(controlerTranchesE2e(workflow({ needs: '[build, e2e-shard]' })).erreurs, []);
 });
+
+// Poser la première interception ou retirer la dernière en cours de page peut laisser une demande dans le navigateur, sans
+// réponse ni erreur (gde-p118, 1er janvier 2027) : voir apps/web/e2e/lib-interception-stable.mjs.
+test('une recette qui retire une interception, même par un module partagé, ouvre son navigateur par interceptionStable', () => {
+  const dossier = new URL('../../apps/web/e2e/', import.meta.url);
+  const textes = new Map(fs.readdirSync(dossier).filter((f) => f.endsWith('.mjs')).map((f) => [f, fs.readFileSync(new URL(f, dossier), 'utf8')]));
+  const retire = (f, vus = new Set()) => {
+    if (vus.has(f) || !textes.has(f)) return false;
+    vus.add(f);
+    const texte = textes.get(f);
+    return /\.unroute(?:All)?\(/.test(texte) || [...texte.matchAll(/(?:from|import\()\s*["']\.\/([\w.-]+\.mjs)["']/g)].some((m) => retire(m[1], vus));
+  };
+  const ouvre = /(?:chromium|firefox|webkit|moteur)\.launch\(/;
+  const oublis = [...textes].filter(([f, texte]) => ouvre.test(texte) && !/interceptionStable\(/.test(texte) && retire(f)).map(([f]) => f);
+  assert.deepEqual(oublis, []);
+});

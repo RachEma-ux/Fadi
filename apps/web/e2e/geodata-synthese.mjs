@@ -13,6 +13,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { COMPOSITION_INITIALE, syntheseVide } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
@@ -21,7 +22,7 @@ await mkdir(OUT, { recursive: true });
 const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-gde-catalogue-hote.tsx"] } });
 serveur.httpServer.keepAliveTimeout = 0;
-const navigateur = await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined });
+const navigateur = interceptionStable(await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined }));
 const lisible = (t) => t.replace(/[\u00a0\u202f]/g, " ");
 
 async function compte() {

@@ -138,6 +138,9 @@ async function recette(browser, langue, viewport) {
     await annuler.waitFor();
     assert.equal(await racine.getByText(valeur(11)).count(), 0, `${nom} : l'ancienne valeur ne reste pas pendant la demande`);
     await photo(racine, `${nom}-1-en-cours`);
+    // Le profil lit d'abord les jeux du terrain, puis envoie son calcul : annulé pendant cette lecture, il ne l'envoie pas.
+    // La réponse tardive à éprouver demande un calcul déjà parti.
+    await demande(2);
     await annuler.focus();
     await page.keyboard.press("Enter");
     await annule.waitFor();

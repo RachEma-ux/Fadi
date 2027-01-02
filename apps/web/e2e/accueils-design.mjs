@@ -18,13 +18,14 @@ import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { retirerProjetsDuPassage } from "./lib-menage.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/accueils-design";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 mkdirSync(OUT, { recursive: true });
 const results = [], runtimeErrors = [];
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const page = await context.newPage();
 page.setDefaultTimeout(20000);
