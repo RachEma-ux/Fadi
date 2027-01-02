@@ -1,5 +1,5 @@
 import { avecContextesGeoData, lireConfigurationStudio05, RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
-import { lireDroits, lireReferenceSiteCompatible, verifierUsage, type Qualification } from "@parcours/geodata-model";
+import { FORMAT_ENVELOPPE_SITE, FORMAT_K1, lireDroits, lireEnveloppeSite, lireReferenceSiteCompatible, verifierUsage, type Qualification } from "@parcours/geodata-model";
 
 export type ReferenceSiteEtude = ReturnType<typeof lireReferenceSiteCompatible>;
 export type Declaration = ConfigurationStudio05["references"][number] & { qualification?: Qualification };
@@ -70,7 +70,22 @@ export type ImportEtude =
   | { type: "brouillon"; configuration: BrouillonEtude }
   | { type: "site"; reference: ReferenceSiteEtude };
 
+/**
+ * GeoData transmet un site dans une enveloppe (`geodata.enveloppe-site/1`), seule ou dans le fichier « Transmettre le
+ * site ». L'enveloppe entière est vérifiée ; l'étude en garde la référence, dans le format qu'elle enregistre déjà.
+ */
+function siteTransmis(value: object): ReferenceSiteEtude | null {
+  const format = "format" in value ? value.format : undefined;
+  const enveloppe = format === FORMAT_ENVELOPPE_SITE ? value : format === FORMAT_K1 && "site" in value ? value.site : undefined;
+  if (enveloppe === undefined) return null;
+  const lue = lireEnveloppeSite(enveloppe);
+  if (!lue.ok) throw new Error(lue.erreur);
+  return lireSite(lue.enveloppe.reference);
+}
+
 export function lireImportEtude(value: unknown): ImportEtude {
+  const transmis = value && typeof value === "object" ? siteTransmis(value) : null;
+  if (transmis) return { type: "site", reference: transmis };
   if (value && typeof value === "object" && "format" in value &&
       (value.format === "geodata.reference-site/1" || value.format === "geodata.reference-site/2")) {
     return { type: "site", reference: lireSite(value) };
