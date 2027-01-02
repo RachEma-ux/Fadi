@@ -102,7 +102,8 @@ try {
     const r = await context.request.put(`${BASE}/sandbox/planches/${id}`, { data: { nom, modele, versionBase, operations: [] } });
     return { status: r.status(), corps: await r.json() };
   };
-  const rectangle = async (fx, fy) => {
+  /** `desQuePose` : appelé aussitôt la face créée, avant toute autre touche. */
+  const rectangle = async (fx, fy, desQuePose = () => {}) => {
     const n = await faces();
     await vue.focus();
     await page.keyboard.press("r");
@@ -115,6 +116,7 @@ try {
     await page.keyboard.type("2;1");
     await page.keyboard.press("Enter");
     await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    desQuePose();
     await page.keyboard.press("Space");
     await page.keyboard.press("Escape");
   };
@@ -419,12 +421,43 @@ try {
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
 
+  // ——— 4 sexies. Un trait posé juste avant qu'une autre Planche s'affiche reste dans celle qu'on quitte, même si l'envoi échoue.
+  const affichee = (x) => page.locator(`[data-planche-affichee='${x}']`).waitFor({ state: "attached" });
+  const faisDe = async (x) => Object.keys((await (await context.request.get(`${BASE}/sandbox/planches/${x}`)).json()).modele.racine.faces).length;
+  const suivante = "pautreappareil02";
+  const e8 = await ecrireAilleurs(suivante, "Relevé voisin", m1, 0);
+  check("autre appareil : « Relevé voisin » enregistrée sur le compte", e8.status === 200, JSON.stringify(e8));
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  let ouvrirVoisin;
+  const voisinRetenu = new Promise((fini) => { ouvrirVoisin = fini; });
+  let demandee;
+  const voisinDemande = new Promise((fini) => { demandee = fini; });
+  await page.route(`**/sandbox/planches/${suivante}/versions`, async (route) => { demandee(); await voisinRetenu; await route.continue(); });
+  await page.route(`**/sandbox/planches/${id}`, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir-compte='${suivante}']`).click();
+  await voisinDemande;
+  const avantBascule = await faces();
+  await rectangle(0.3, 0.7, ouvrirVoisin);
+  await affichee(suivante);
+  check("la Planche qui s'ouvre ne reçoit pas le trait", (await faces()) === nb1 && (await faisDe(suivante)) === nb1, `${await faces()} faces`);
+  await page.reload();
+  await affichee(suivante);
+  await page.unroute(`**/sandbox/planches/${id}`);
+  await page.unroute(`**/sandbox/planches/${suivante}/versions`);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  check("trait posé juste avant la bascule, envoi refusé, page rechargée : il est dans la Planche quittée", (await faces()) === avantBascule + 1, `${await faces()} faces, ${avantBascule} avant le trait`);
+  await page.locator("[data-planche-brouillon][data-serveur='enregistre']").waitFor({ state: "attached" });
+  check("le réseau revenu, le compte reçoit ce trait", (await faisDe(id)) === avantBascule + 1, `${await faisDe(id)} faces`);
+
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
   await ouvrirListe();
   await page.locator("[data-planche-compte-injoignable]").waitFor();
   check("serveur injoignable : « Planches du compte : serveur injoignable »", (await texte("[data-planche-compte-injoignable]")) === "Planches du compte : serveur injoignable");
-  check("serveur injoignable : les Planches de ce navigateur restent", (await page.locator("[data-planche-ouvrir]").count()) === 2);
+  check("serveur injoignable : les Planches de ce navigateur restent", (await page.locator("[data-planche-ouvrir]").count()) === 3);
   await page.unroute("**/sandbox/planches");
   await fermerMenu();
 
