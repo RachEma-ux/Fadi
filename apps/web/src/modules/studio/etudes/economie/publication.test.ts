@@ -59,10 +59,14 @@ describe("L08c : logique de l'onglet Publier", () => {
       { id: "1", revision: 1, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "revision-posterieure", scenariosModifies: ["B"], scenariosRetires: [] } },
       { id: "0", revision: 0, publieLe: "x" },
       { id: "9", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "inconnu" } },
+      { id: "8", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "non-evaluee", motif: "publication-illisible" }, refus: "rapport-illisible" },
+      { id: "7", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: null, refus: "autre" },
     ] })).toEqual([
-      { id: "2", revision: 3, publieLe: "2026-12-21T09:00:00Z", situation: { etat: "a-jour" } },
-      { id: "1", revision: 1, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "revision-posterieure", scenariosModifies: ["B"], scenariosRetires: [] } },
-      { id: "9", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: null },
+      { id: "2", revision: 3, publieLe: "2026-12-21T09:00:00Z", situation: { etat: "a-jour" }, refus: null },
+      { id: "1", revision: 1, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "revision-posterieure", scenariosModifies: ["B"], scenariosRetires: [] }, refus: null },
+      { id: "9", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "non-evaluee", motif: null }, refus: null },
+      { id: "8", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "non-evaluee", motif: "publication-illisible" }, refus: "rapport-illisible" },
+      { id: "7", revision: 2, publieLe: "2026-12-20T09:00:00Z", situation: { etat: "non-evaluee", motif: null }, refus: null },
     ]);
     expect(lirePublications(null)).toEqual([]);
   });

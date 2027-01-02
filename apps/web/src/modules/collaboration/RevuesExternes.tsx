@@ -12,7 +12,8 @@ import { useId, useEffect, useRef, useState, type FormEvent, type KeyboardEvent 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
-import { viderSiInchange } from "../../lib/saisie-gardee";
+import { brouillonGarde, cleBrouillonGarde, viderBrouillonGarde } from "../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../lib/use-saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, CopyLink } from "../../components/comptes/ComptesUI";
 import {
@@ -58,6 +59,23 @@ function Liens({ mails }: { mails: InvitationMail[] }) {
   );
 }
 
+const NOUVEAU_DESTINATAIRE = { email: "", name: "", resp: "relecture" as ReviewResponsibility, perms: { attach: false, download: false, export: false } };
+const cleReponseRevue = (projectId: string, constat: string) => cleBrouillonGarde(projectId, "revue-reponse", constat);
+
+/** Réponse de l'équipe à un constat : chacune garde son propre brouillon. */
+function ReponseConstat({ projectId, f, online, onEnvoyer }: { projectId: string; f: string; online: boolean; onEnvoyer: (texte: string) => void }) {
+  const [texte, setTexte] = useBrouillonGarde(cleReponseRevue(projectId, f), "");
+  return (
+    <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (texte.trim()) onEnvoyer(texte.trim()); }}>
+      <label htmlFor={`revue-rep-${f}`}>Réponse visible des destinataires</label>
+      <textarea id={`revue-rep-${f}`} rows={2} maxLength={4000} value={texte} onChange={(e) => setTexte(e.target.value)} />
+      <button type="submit" className="button-secondary" disabled={!online || !texte.trim()}>Répondre</button>
+    </form>
+  );
+}
+
+const NOUVEAU_PAQUET = { publicationId: "", purpose: "", expected: "", dueOn: "" };
+
 function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDetail; cible: string | null; projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
   const online = useOnline();
   const qc = useQueryClient();
@@ -66,24 +84,24 @@ function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDet
     if (cible) ligne.current?.focus();
   }, [cible]);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["revue-equipe", projectId] }); void qc.invalidateQueries({ queryKey: ["revues-equipe", projectId] }); };
-  const [invite, setInvite] = useState(false);
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [resp, setResp] = useState<ReviewResponsibility>("relecture");
-  const [perms, setPerms] = useState({ attach: false, download: false, export: false });
+  const cleInvitation = cleBrouillonGarde(projectId, "revue-invitation", id);
+  // Ce qui a été commencé avant de quitter l'écran se retrouve ouvert.
+  const [invite, setInvite] = useState(() => brouillonGarde(cleInvitation));
+  const [{ email, name, resp, perms }, setInvitation] = useBrouillonGarde(cleInvitation, NOUVEAU_DESTINATAIRE);
+  const poser = (suite: Partial<typeof NOUVEAU_DESTINATAIRE>) => setInvitation((i) => ({ ...i, ...suite }));
   const [preview, setPreview] = useState<AccessPreview | null>(null);
   const [mails, setMails] = useState<InvitationMail[]>([]);
-  const [note, setNote] = useState("");
-  const [replies, setReplies] = useState<Record<string, string>>({});
+  const cleNote = cleBrouillonGarde(projectId, "revue-note", id);
+  const [note, setNote] = useBrouillonGarde(cleNote, "");
   const input = (): AssignmentInput => ({ email: email.trim(), ...(name.trim() ? { displayName: name.trim() } : {}), responsibility: resp, permissions: { comment: true, ...perms } });
   const fail = (fallback: string) => (e: unknown) => onMsg({ ok: false, text: apiMessage(e, fallback) });
   const doPreview = useMutation({ mutationFn: () => revuesApi.teamPreview(projectId, id, input()), onSuccess: (r) => setPreview(r.preview), onError: fail("L’aperçu n’a pas pu être calculé.") });
-  const assign = useMutation({ mutationFn: () => revuesApi.teamAssign(projectId, id, input()), onSuccess: (r) => { setInvite(false); setPreview(null); setEmail(""); setName(""); setMails(r.mail ? [r.mail] : []); refresh(); onMsg({ ok: true, text: r.mail ? "Destinataire invité." : "Destinataire ajouté : l’invitation partira au partage du paquet." }); }, onError: fail("Le destinataire n’a pas pu être ajouté.") });
+  const assign = useMutation({ mutationFn: () => revuesApi.teamAssign(projectId, id, input()), onSuccess: (r) => { setInvite(false); setPreview(null); poser({ email: "", name: "" }); setMails(r.mail ? [r.mail] : []); refresh(); onMsg({ ok: true, text: r.mail ? "Destinataire invité." : "Destinataire ajouté : l’invitation partira au partage du paquet." }); }, onError: fail("Le destinataire n’a pas pu être ajouté.") });
   const share = useMutation({ mutationFn: () => revuesApi.teamShare(projectId, id), onSuccess: (r) => { setMails(r.invitations); refresh(); onMsg({ ok: true, text: "Paquet partagé : contenu figé, empreintes vérifiées." }); }, onError: fail("Le paquet n’a pas pu être partagé.") });
   const version = useMutation({ mutationFn: () => revuesApi.teamVersion(projectId, id), onSuccess: (r) => { refresh(); onMsg({ ok: true, text: `Version ${r.version} préparée (brouillon) : partagée, elle remplacera celle-ci.` }); }, onError: fail("La nouvelle version n’a pas pu être préparée.") });
   const revoke = useMutation({ mutationFn: (a: string) => revuesApi.teamRevoke(projectId, id, a, "Accès révoqué par l’équipe"), onSuccess: () => { refresh(); onMsg({ ok: true, text: "Accès révoqué : il cesse immédiatement ; les constats restent attribués." }); }, onError: fail("La révocation a échoué.") });
-  const addNote = useMutation({ mutationFn: (texte: string) => revuesApi.teamNote(projectId, id, texte), onSuccess: (_r, texte) => { setNote(viderSiInchange(texte)); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
-  const reply = useMutation({ mutationFn: ({ f, texte }: { f: string; texte: string }) => revuesApi.teamReply(projectId, id, f, texte), onSuccess: (_r, { f, texte }) => { setReplies((x) => ({ ...x, [f]: viderSiInchange(texte)(x[f] ?? "") })); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
+  const addNote = useMutation({ mutationFn: (texte: string) => revuesApi.teamNote(projectId, id, texte), onSuccess: (_r, texte) => { viderBrouillonGarde<string>(cleNote, (t) => t.trim() === texte); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
+  const reply = useMutation({ mutationFn: ({ f, texte }: { f: string; texte: string }) => revuesApi.teamReply(projectId, id, f, texte), onSuccess: (_r, { f, texte }) => { viderBrouillonGarde<string>(cleReponseRevue(projectId, f), (t) => t.trim() === texte); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
   const ouvrirInvitation = () => { if (canSend) setInvite(true); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -121,18 +139,18 @@ function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDet
       {invite && (
         <form className="revue-form" data-revue-invitation onSubmit={(e: FormEvent) => { e.preventDefault(); if (preview) assign.mutate(); else doPreview.mutate(); }}>
           <label htmlFor="revue-inv-email">Adresse du destinataire</label>
-          <input id="revue-inv-email" type="email" required value={email} onChange={(e) => { setEmail(e.target.value); setPreview(null); }} />
+          <input id="revue-inv-email" type="email" required value={email} onChange={(e) => { poser({ email: e.target.value }); setPreview(null); }} />
           <label htmlFor="revue-inv-nom">Nom (facultatif)</label>
-          <input id="revue-inv-nom" type="text" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+          <input id="revue-inv-nom" type="text" maxLength={120} value={name} onChange={(e) => poser({ name: e.target.value })} />
           <label htmlFor="revue-inv-resp">Responsabilité</label>
-          <select id="revue-inv-resp" value={resp} onChange={(e) => { setResp(e.target.value as ReviewResponsibility); setPreview(null); }}>
+          <select id="revue-inv-resp" value={resp} onChange={(e) => { poser({ resp: e.target.value as ReviewResponsibility }); setPreview(null); }}>
             <option value="relecture">Relecture</option>
             <option value="approbation">Approbation (nominative)</option>
           </select>
           <fieldset className="revue-perms">
             <legend>Permissions accordées en plus de consulter et commenter</legend>
             {(["attach", "download", "export"] as const).map((k) => (
-              <label key={k} className="h7-checkbox"><input type="checkbox" checked={perms[k]} onChange={(e) => { setPerms((x) => ({ ...x, [k]: e.target.checked })); setPreview(null); }} /> {k === "attach" ? "Joindre des pièces" : k === "download" ? "Télécharger" : "Exporter le rapport"}</label>
+              <label key={k} className="h7-checkbox"><input type="checkbox" checked={perms[k]} onChange={(e) => { poser({ perms: { ...perms, [k]: e.target.checked } }); setPreview(null); }} /> {k === "attach" ? "Joindre des pièces" : k === "download" ? "Télécharger" : "Exporter le rapport"}</label>
             ))}
           </fieldset>
           {preview && (
@@ -181,11 +199,7 @@ function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDet
               <p className="revue-constat-texte" translate="no">{f.body}</p>
               <small className="revue-block"><span translate="no">{f.author}</span> · version {f.packageVersion} · <span className="admin-status revue-status" data-status={f.statut}>{STATUT_CONSTAT[f.statut] ?? f.statut}</span> · responsable <span translate="no">{f.responsable}</span> · révision <code translate="no">{court(f.revisionId)}</code>{f.document && <> · <span translate="no">{f.document.format.toUpperCase()}</span></>}</small>
               {f.replies.length > 0 && <ol className="revue-fil">{f.replies.map((r) => <li key={r.id}><small translate="no">{r.author}</small><p translate="no">{r.body}</p></li>)}</ol>}
-              <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if ((replies[f.id] ?? "").trim()) reply.mutate({ f: f.id, texte: (replies[f.id] ?? "").trim() }); }}>
-                <label htmlFor={`revue-rep-${f.id}`}>Réponse visible des destinataires</label>
-                <textarea id={`revue-rep-${f.id}`} rows={2} maxLength={4000} value={replies[f.id] ?? ""} onChange={(e) => setReplies((x) => ({ ...x, [f.id]: e.target.value }))} />
-                <button type="submit" className="button-secondary" disabled={!online || !(replies[f.id] ?? "").trim()}>Répondre</button>
-              </form>
+              <ReponseConstat projectId={projectId} f={f.id} online={online} onEnvoyer={(texte) => reply.mutate({ f: f.id, texte })} />
             </li>
           ))}
         </ul>
@@ -241,15 +255,14 @@ function RevuesNavigation({ projectId, search }: { projectId: string; search: st
   const open = choix === undefined ? (trouve ? paquet : null) : choix;
   const attente = online && (q.isFetching || (!!id && cible.isPending && !echecListe));
   const [msg, setMsg] = useState<Msg>(null);
-  const [form, setForm] = useState(false);
-  const [publicationId, setPublicationId] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [expected, setExpected] = useState("");
-  const [dueOn, setDueOn] = useState("");
+  const clePaquet = cleBrouillonGarde(projectId, "revue-paquet");
+  const [form, setForm] = useState(() => brouillonGarde(clePaquet));
+  const [{ publicationId, purpose, expected, dueOn }, setPaquet] = useBrouillonGarde(clePaquet, NOUVEAU_PAQUET);
+  const poserPaquet = (suite: Partial<typeof NOUVEAU_PAQUET>) => setPaquet((x) => ({ ...x, ...suite }));
   const pubs = useQuery({ queryKey: ["revues-publications", projectId], queryFn: () => publicationsOf(projectId), enabled: form });
   const create = useMutation({
     mutationFn: () => revuesApi.teamCreate(projectId, { publicationId, purpose: purpose.trim(), expectedResponse: expected.trim(), ...(dueOn ? { dueOn } : {}) }),
-    onSuccess: (r) => { setForm(false); setPurpose(""); setExpected(""); setDueOn(""); setOpen(r.package.id); void qc.invalidateQueries({ queryKey: ["revues-equipe", projectId] }); setMsg({ ok: true, text: "Paquet préparé (brouillon) : ajoutez des destinataires, puis partagez-le." }); },
+    onSuccess: (r) => { setForm(false); setPaquet(NOUVEAU_PAQUET); setOpen(r.package.id); void qc.invalidateQueries({ queryKey: ["revues-equipe", projectId] }); setMsg({ ok: true, text: "Paquet préparé (brouillon) : ajoutez des destinataires, puis partagez-le." }); },
     onError: (e) => setMsg({ ok: false, text: apiMessage(e, "Le paquet n’a pas pu être préparé.") }),
   });
   const canSend = q.data?.canSend ?? false;
@@ -274,16 +287,16 @@ function RevuesNavigation({ projectId, search }: { projectId: string; search: st
       {form && (
         <form className="revue-form" data-revue-preparation onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate(); }}>
           <label htmlFor="revue-pub">Publication Studio candidate</label>
-          <select id="revue-pub" required value={publicationId} onChange={(e) => setPublicationId(e.target.value)}>
+          <select id="revue-pub" required value={publicationId} onChange={(e) => poserPaquet({ publicationId: e.target.value })}>
             <option value="">Choisir…</option>
             {(pubs.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.studyName} — {p.title} ({STATUT_TRAVAIL[p.workStatus] ?? p.workStatus})</option>)}
           </select>
           <label htmlFor="revue-objet">Objet de la revue</label>
-          <textarea id="revue-objet" rows={2} required maxLength={2000} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+          <textarea id="revue-objet" rows={2} required maxLength={2000} value={purpose} onChange={(e) => poserPaquet({ purpose: e.target.value })} />
           <label htmlFor="revue-attendu">Réponse attendue</label>
-          <textarea id="revue-attendu" rows={2} required maxLength={2000} value={expected} onChange={(e) => setExpected(e.target.value)} />
+          <textarea id="revue-attendu" rows={2} required maxLength={2000} value={expected} onChange={(e) => poserPaquet({ expected: e.target.value })} />
           <label htmlFor="revue-echeance">Échéance de réponse</label>
-          <input id="revue-echeance" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+          <input id="revue-echeance" type="date" value={dueOn} onChange={(e) => poserPaquet({ dueOn: e.target.value })} />
           <div className="h7-actions">
             <button type="submit" className="button-primary" disabled={!online || !publicationId || !purpose.trim() || !expected.trim() || create.isPending}>Préparer le paquet</button>
             <button type="button" className="link-button" onClick={() => setForm(false)}>Fermer</button>

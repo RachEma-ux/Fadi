@@ -32,6 +32,25 @@ describe("référence de site (P14, donnees-1 TA-D6)", () => {
     expect(r.lectures).toMatchObject([{ rubrique: "grilles", versionId: "vg", methode: "valeur-grille-au-point", parametres: {} }]);
     expect(JSON.stringify(r)).not.toContain("4321");
   });
+  it("territoires, prix et terrain : référencés quand leurs droits sont lus, exclus avec leur version et leur motif sinon (GWS-475)", () => {
+    const lire = (versions: VersionLue[], relief: { empreinte?: string; droits?: VersionLue["droits"] } = {}) => assemblerLectureSite({
+      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: 1, lat: 2 } }, maintenant: t, fiche: null, services: null,
+      unites: { ok: true, valeur: [{ code: "R", nom: "Région", rang: 1, coucheId: "cr", versionId: "vr" }, { code: "C", nom: "Commune", rang: 3, coucheId: "cc", versionId: "vc" }] },
+      prix: { ok: true, valeur: [{ versionId: "vp", libelle: "Édition", editeur: "E", periode: null, attribution: "E", licence: "L" }] },
+      terrain: { ok: true, valeur: { disponible: true, altitude: 1234.5, produit: "MNT", source: { versionId: "vt", titre: "Relief", attribution: "A", licence: "L", date: null, ...relief } } },
+      versions: new Map(versions.map((v) => [v.id, v])),
+    });
+    const complete = constituerReferenceSite(lire([version("vr"), version("vc"), version("vp")], { empreinte: "c".repeat(64), droits }), ["prix-exporter"], t);
+    expect(complete.lectures.map((x) => [x.rubrique, x.versionId])).toEqual([["unites", "vc"], ["unites", "vr"], ["prix", "vp"], ["terrain", "vt"]]);
+    expect(complete.exclusions).toEqual([]);
+    expect(JSON.stringify(complete)).not.toContain("1234.5");
+    const partielle = constituerReferenceSite(lire([version("vc"), version("vp", { droits: { ...droits, partage: "refuse" } })]), ["prix-exporter"], t);
+    expect(partielle.lectures.map((x) => x.versionId)).toEqual(["vc"]);
+    expect(partielle.exclusions.map((x) => [x.rubrique, x.versionId])).toEqual([["unites", "vr"], ["prix", "vp"], ["terrain", "vt"]]);
+    expect(partielle.exclusions.every((x) => x.motif.length > 0)).toBe(true);
+    // Le droit d'exporter les prix reste exigé, même quand la source l'autorise.
+    expect(constituerReferenceSite(lire([version("vr"), version("vc"), version("vp")]), [], t).exclusions).toContainEqual({ rubrique: "prix", versionId: "vp", motif: "Prix : capacité d'export absente pour ce compte." });
+  });
   it("lecture partielle : la couche non lue figure aux exclusions, motivée", () => {
     const l = assemblerLectureSite({
       entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: -7.6, lat: 33.5 } }, maintenant: new Date("2026-11-27T10:00:00Z"),

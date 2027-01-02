@@ -221,4 +221,83 @@ describe("Contenus du projet — API", () => {
     await retirerPartageEnBase(projet, b.id);
     expect((await a.client.get(url)).body.prives.planche).toBe(0);
   });
+
+  it("partagé avec une seule personne : elle le lit, un autre membre et le support n'en ont que le nombre ; retiré, plus rien", async () => {
+    const { a, b, projet, url, id } = await projetPartage();
+    const c = await compte("contenus-c@example.com");
+    await partagerEnBase(projet, c.id, "editeur", { invitedBy: a.id });
+    const s = await support(projet, a.id);
+    const accorder = () => pool.query("INSERT INTO projets_contenus_acces (contenu_id, compte_id) VALUES ($1, $2)", [id, b.id]);
+    await accorder();
+    expect((await a.client.get(url)).body.contenus[0]).toMatchObject({ montre: false, partages: 1 });
+    expect((await b.client.get(url)).body.contenus).toMatchObject([{ id, cible: null, mien: false, partages: 0 }]);
+    expect((await b.client.get(`${url}/${id}/planche`)).status).toBe(200);
+    for (const autre of [c, s]) {
+      expect((await autre.client.get(url)).body).toMatchObject({ contenus: [], prives: { planche: 1 } });
+      expect((await autre.client.get(`${url}/${id}/planche`)).status).toBe(404);
+    }
+    await pool.query("DELETE FROM projets_contenus_acces");
+    for (const suite of ["planche", "etat"]) expect((await b.client.get(`${url}/${id}/${suite}`)).status).toBe(404);
+    await accorder();
+    await retirerPartageEnBase(projet, b.id);
+    await partagerEnBase(projet, b.id, "lecteur", { invitedBy: a.id });
+    expect((await b.client.get(`${url}/${id}/planche`)).status).toBe(404);
+    expect((await a.client.get(url)).body.contenus[0].partages).toBe(0);
+  });
+
+  it("revenue puis propriétaire du projet, une personne ne retrouve pas un accès ancien ; un auteur revenu non plus", async () => {
+    const { a, b, projet, url, id } = await projetPartage();
+    const lire = async () => (await b.client.get(`${url}/${id}/planche`)).status;
+    await pool.query("INSERT INTO projets_contenus_acces (contenu_id, compte_id) VALUES ($1, $2)", [id, b.id]);
+    expect(await lire()).toBe(200);
+    await retirerPartageEnBase(projet, b.id);
+    await partagerEnBase(projet, b.id, "editeur", { invitedBy: a.id });
+    expect(await lire()).toBe(404);
+    expect((await a.client.post(`/projects/${projet}/members/${b.id}/propriete`)).status).toBeLessThan(300);
+    expect(await lire()).toBe(404);
+    // A part, revient et reprend la propriété : ce que A avait accordé avant son départ reste fermé.
+    await pool.query("UPDATE projets_contenus_acces SET accorde_le = clock_timestamp()");
+    expect(await lire()).toBe(200);
+    await retirerPartageEnBase(projet, a.id);
+    await partagerEnBase(projet, a.id, "editeur", { invitedBy: b.id });
+    expect((await b.client.post(`/projects/${projet}/members/${a.id}/propriete`)).status).toBeLessThan(300);
+    expect(await lire()).toBe(404);
+    // Accord plus ancien que le rattachement en cours : sans effet.
+    await pool.query("UPDATE projets_contenus_acces SET accorde_le = clock_timestamp()");
+    expect(await lire()).toBe(200);
+    await pool.query("UPDATE projets_contenus SET rattache_le = clock_timestamp() WHERE id = $1", [id]);
+    expect(await lire()).toBe(404);
+  });
+
+  it("partager une carte : une carte qui n'est pas au compte est introuvable, une demande mal formée refusée", async () => {
+    const { a, b, url } = await projetPartage();
+    expect((await a.client.get(`${url}/partage?carte=inconnue`)).status).toBe(404);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ carte: "inconnue" })).status).toBe(404);
+    expect((await a.client.delete(`${url}/partage/${b.id}?carte=inconnue`)).status).toBe(404);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ carte: "x", droit: "ecrire" })).status).toBe(400);
+    expect((await b.client.put(`${url}/partage/${a.id}`).send({ carte: "x" })).status).toBe(403);
+  });
+
+  it("partager une collection : nommément, sans ouvrir aucune carte ; un retrait vaut à la lecture suivante", async () => {
+    const { a, b, projet, url } = await projetPartage();
+    await partagerEnBase(projet, b.id, "lecteur", { invitedBy: a.id });
+    const carte = (await a.client.post("/geodata/api/cartes").send({ nom: "Carte témoin" })).body.id as string;
+    const collection = (await a.client.post("/geodata/api/collections").send({ nom: "Atlas", cartes: [carte] })).body.id as string;
+    expect((await a.client.post(url).send({ genre: "collection", cible: collection })).status).toBe(400);
+    expect((await b.client.get(`${url}/partage?collection=${collection}`)).status).toBe(404);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ collection, jeu: "x" })).status).toBe(400);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ collection })).status).toBe(204);
+    const id = (await b.client.get(url)).body.contenus[0].id as string;
+    expect((await b.client.get(`${url}/${id}/collection`)).body).toEqual({ nom: "Atlas", cartes: [], autres: 1 });
+    expect((await b.client.get(`${url}/${id}/jeu`)).status).toBe(404);
+    expect((await a.client.put(`${url}/${id}/montre`).send({ montre: true })).status).toBe(409);
+    expect((await a.client.delete(`${url}/partage/${b.id}?collection=${collection}`)).status).toBe(204);
+    expect((await b.client.get(`${url}/${id}/collection`)).status).toBe(404);
+  });
+
+  it("partager un jeu de contexte qui n'est pas au compte : introuvable", async () => {
+    const { a, b, url } = await projetPartage();
+    expect((await a.client.get(`${url}/partage?jeu=inconnu`)).status).toBe(404);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ jeu: "inconnu" })).status).toBe(404);
+  });
 });

@@ -20,7 +20,8 @@ const L = {
     confirmation: "La révision 3 est gardée ; une révision 4 reprendra le contenu de la révision 1.",
     modifications: "Enregistrez ou abandonnez vos modifications avant de repartir d’une révision.",
     creee: "Révision 4 créée à partir de la révision 1.", repriseDe: "reprise de la révision 1",
-    creeeN: (n, r) => `Révision ${n} créée à partir de la révision ${r}.`, nonCreee: "Le serveur n’a pas créé de révision. Vous pouvez réessayer.",
+    creeeN: (n, r) => `Révision ${n} créée à partir de la révision ${r}.`, nonVisible: "Résultat inconnu : aucune nouvelle révision n’est visible pour l’instant, mais elle peut encore arriver. Réessayer ne la crée pas deux fois.",
+    inconnu: "Le serveur n’a pas répondu : la révision a peut-être été créée. Réessayer ne la crée pas deux fois.", reessayer: "Réessayer", relire: "Relire les révisions",
     refusSource: "Une source de cette révision n’est plus disponible. Elle reste consultable ; aucune révision n’a été créée.",
   },
   en: {
@@ -32,7 +33,8 @@ const L = {
     confirmation: "Revision 3 is kept; a revision 4 will take the content of revision 1.",
     modifications: "Save or discard your changes before starting again from a revision.",
     creee: "Revision 4 created from revision 1.", repriseDe: "taken from revision 1",
-    creeeN: (n, r) => `Revision ${n} created from revision ${r}.`, nonCreee: "The server did not create a revision. You can try again.",
+    creeeN: (n, r) => `Revision ${n} created from revision ${r}.`, nonVisible: "Unknown result: no new revision is visible for now, but it may still arrive. Trying again does not create it twice.",
+    inconnu: "The server did not answer: the revision may have been created. Trying again does not create it twice.", reessayer: "Retry", relire: "Reload the revisions",
     refusSource: "A source of this revision is no longer available. It can still be viewed; no revision was created.",
   },
 };
@@ -84,6 +86,7 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/studio06/api/etudes" && methode === "GET") {
       return json({ etudes: [{ id: "1", revision: v.length, question: v.at(-1).etude.question, enregistre_le: v.at(-1).le }] });
     }
+    if (pathname === "/studio06/api/etudes/1" && methode === "GET" && etat.lecturePerdue) return route.abort("connectionreset");
     if (pathname === "/studio06/api/etudes/1" && methode === "GET") return json(lecture(v.length));
     const lu = /^\/studio06\/api\/etudes\/1\/versions\/(\d+)$/.exec(pathname);
     if (lu && methode === "GET") return Number(lu[1]) <= v.length ? json(lecture(Number(lu[1]))) : json({ error: "not_found" }, 404);
@@ -91,11 +94,17 @@ async function intercepter(context, appels, etat) {
     if (rep && methode === "POST") {
       const r = Number(rep[1]);
       const corps = requete.postDataJSON();
+      // Rejeu, comme le vrai serveur (requete_id) : la même demande rend la même révision, sans rien créer.
+      const deja = v.findIndex((x) => x.requete === corps.requestId);
+      if (deja >= 0) return v[deja].repriseDe === r && deja === corps.expectedRevision ? json({ id: "1", revision: deja + 1, repriseDe: r }) : json({ error: "revision_conflict", message: "Conflit.", revision: v.length }, 409);
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       if (etat.refus) return json({ error: etat.refus, message: "Refus de recette.", sources: [] }, 422);
       // Réponse perdue (coupure réseau) avant ou après la création : l'écran ne sait pas ce que le serveur a fait.
       if (etat.perdre === "avant") { etat.perdre = null; return route.abort("connectionreset"); }
-      v.push({ etude: structuredClone(v[r - 1].etude), le: "2026-12-22T10:30:00Z", repriseDe: r });
+      const creer = () => v.push({ etude: structuredClone(v[r - 1].etude), le: "2026-12-22T10:30:00Z", repriseDe: r, requete: corps.requestId });
+      // Création tardive : la réponse se perd, la révision n'arrive en base que plus tard (`etat.arriver`).
+      if (etat.perdre === "tard") { etat.perdre = null; etat.arriver = creer; return route.abort("connectionreset"); }
+      creer();
       if (etat.perdre === "apres") { etat.perdre = null; return route.abort("connectionreset"); }
       return json({ id: "1", revision: v.length, repriseDe: r });
     }
@@ -193,7 +202,7 @@ async function verifier(page, appels, etat, langue, largeur) {
   await deux.getByRole("button", { name: T.fermer, exact: true }).click();
   await deux.waitFor({ state: "detached" });
 
-  // Réponse perdue avant la création : l'écran relit le serveur et dit qu'aucune révision n'a été créée ; le nouvel
+  // Réponse perdue avant la création : l'écran relit le serveur et dit que le résultat est inconnu ; le nouvel
   // essai rejoue la même demande (même identifiant) au lieu d'en ouvrir une autre.
   etat.refus = null;
   etat.perdre = "avant";
@@ -204,10 +213,18 @@ async function verifier(page, appels, etat, langue, largeur) {
   await page.getByRole("button", { name: T.consulter(2), exact: true }).click();
   await deux.waitFor();
   await confirmer(deux);
-  await deux.getByRole("alert").filter({ hasText: T.nonCreee }).waitFor();
+  const inconnue = page.locator("[data-studio-revision-inconnue]");
+  await inconnue.getByRole("alert").filter({ hasText: T.nonVisible }).waitFor();
+  assert.equal(await inconnue.getAttribute("data-ton"), "avertissement");
   assert.equal(etat.versions.length, 4, "Aucune révision créée.");
   await capturer(page, `revisions-reponse-perdue-${langue}-${largeur}`);
-  await confirmer(deux);
+  // « Relire les révisions » n'envoie rien ; le message reste tant que rien n'est visible.
+  const envois = ecritures().length;
+  await inconnue.getByRole("button", { name: T.relire, exact: true }).click();
+  await inconnue.locator("[data-studio-revision-relire]:not([disabled])").waitFor();
+  await inconnue.getByText(T.nonVisible, { exact: true }).waitFor();
+  assert.equal(ecritures().length, envois, "Relire n'écrit rien.");
+  await inconnue.getByRole("button", { name: T.reessayer, exact: true }).click();
   await page.locator("[data-studio-etude-avis]").filter({ hasText: T.creeeN(5, 2) }).waitFor();
   const essais = ecritures().filter((a) => a.pathname === "/studio06/api/etudes/1/versions/2/repartir");
   assert.equal(essais.length, 3, "Refus, réponse perdue, nouvel essai.");
@@ -225,6 +242,50 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(etat.versions.length, 6, "Une seule révision créée.");
   assert.equal(await page.locator("[data-studio-revision-consultee]").count(), 0, "La consultation se ferme.");
   await liste.locator('[data-studio-revision="6"] [data-studio-revision-reprise-de="1"]').waitFor();
+
+  // Création tardive : la révision arrive après la relecture. Réessayer la retrouve, sans en créer une seconde.
+  const demandes = () => ecritures().filter((a) => a.pathname.endsWith("/repartir"));
+  const reprendre = async (n, perte, lecturePerdue = false) => {
+    etat.perdre = perte;
+    await page.getByRole("button", { name: T.consulter(n), exact: true }).click();
+    const p = page.locator(`[data-studio-revision-consultee="${n}"][data-etat="ouverte"]`);
+    await p.waitFor();
+    etat.lecturePerdue = lecturePerdue;
+    await confirmer(p);
+  };
+  await reprendre(2, "tard");
+  await inconnue.getByRole("alert").filter({ hasText: T.nonVisible }).waitFor();
+  etat.arriver();
+  assert.equal(etat.versions.length, 7, "La révision est arrivée après la relecture.");
+  await inconnue.getByRole("button", { name: T.reessayer, exact: true }).click();
+  await page.locator("[data-studio-etude-avis]").filter({ hasText: T.creeeN(7, 2) }).waitFor();
+  assert.equal(etat.versions.length, 7, "Réessayer ne crée jamais deux révisions.");
+  assert.equal(demandes().at(-1).corps.requestId, demandes().at(-2).corps.requestId);
+
+  // Même arrivée tardive, retrouvée par « Relire les révisions », sans nouvel envoi.
+  await reprendre(1, "tard");
+  await inconnue.getByRole("alert").filter({ hasText: T.nonVisible }).waitFor();
+  etat.arriver();
+  const nb = demandes().length;
+  await inconnue.getByRole("button", { name: T.relire, exact: true }).click();
+  await page.locator("[data-studio-etude-avis]").filter({ hasText: T.creeeN(8, 1) }).waitFor();
+  assert.equal(demandes().length, nb);
+  assert.equal(etat.versions.length, 8);
+
+  // Relecture perdue elle aussi : l'écran dit que la révision a peut-être été créée, avec les deux mêmes gestes.
+  await reprendre(2, "apres", true);
+  await inconnue.getByRole("alert").filter({ hasText: T.inconnu }).waitFor();
+  etat.lecturePerdue = false;
+  await inconnue.getByRole("button", { name: T.reessayer, exact: true }).click();
+  await page.locator("[data-studio-etude-avis]").filter({ hasText: T.creeeN(9, 2) }).waitFor();
+  assert.equal(etat.versions.length, 9, "Une seule révision créée.");
+
+  // Une autre révision arrive entre-temps : la relecture montre le conflit, et la demande tardive est refusée.
+  await reprendre(1, "tard");
+  await inconnue.getByRole("alert").filter({ hasText: T.nonVisible }).waitFor();
+  etat.versions.push({ etude: structuredClone(etat.versions[0].etude), le: "2026-12-22T11:00:00Z" });
+  await inconnue.getByRole("button", { name: T.relire, exact: true }).click();
+  await page.locator(".studio-economie-conflit").waitFor();
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
