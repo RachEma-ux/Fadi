@@ -10,7 +10,7 @@ import { ReferencesTechniques } from "./ReferencesTechniques";
 import { MOTIFS_VUE } from "./messages-ombres";
 import { AXONOMETRIE_CONTOUR, motifVueContour, type VueEtude } from "./vues-resultat";
 import { disponibiliteGde, estSituationGde, registreGde, type MotifIndisponibiliteGde } from "./registre-gde";
-import { lireSituation } from "./situation-etude";
+import { motifSansReference, situationLue, type lireSituation } from "./situation-etude";
 
 interface SituationEtudeProps {
   selection: SelectionContexteStudio05 | null;
@@ -47,12 +47,8 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
     definirLecture(null);
     if (id === undefined || revision === undefined) return;
     const controleur = new AbortController();
-    void apiRequest<{ zones: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
-      .then(reponse => {
-        const zones = Array.isArray(reponse.zones) ? reponse.zones : [];
-        return { resultat: lireSituation(zones, { id, revision }),
-          limitee: reponse.tronque === true && !zones.some(zone => zone?.id === id) };
-      })
+    void apiRequest<{ zones?: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
+      .then(reponse => situationLue(reponse, { id, revision }))
       .catch(() => ({ resultat: { etat: "reference-indisponible" as const }, limitee: false }))
       .then(lu => {
         if (!controleur.signal.aborted) definirLecture({ id, revision, essai, ...lu });
@@ -71,7 +67,7 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
   const motifVue = motifVueContour(vue as VueEtude);
   let motif = motifVue ? MOTIFS_VUE[motifVue] : capacite.etat === "indisponible" ? messagesMotifs[capacite.motif] : null;
   if (!motifVue && (contexteIndisponible || resultat?.etat === "reference-indisponible")) {
-    motif = P.referenceIndisponible;
+    motif = motifSansReference(resultat ? lecture : null);
   } else if (!motifVue && reference && !resultat) {
     motif = T.chargement;
   }
