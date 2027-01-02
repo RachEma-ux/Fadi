@@ -7,12 +7,13 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
 const captures = process.env.CAPTURES;
 if (captures) await mkdir(captures, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }));
 const etape = (nom) => console.log(`OK · ${nom}`);
 try {
   const contexte = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: captures ? 2 : 1, serviceWorkers: "block" });

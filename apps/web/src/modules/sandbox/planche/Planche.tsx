@@ -20283,7 +20283,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </div>
         )}
       </div>
-      <p className="sr-only" role="status" aria-live="polite" data-planche-brouillon data-sauvegarde={etatSauvegarde} data-serveur={etatServeur.genre}>
+      <p className="sr-only" role="status" aria-live="polite" data-planche-brouillon data-planche-affichee={relue?.id} data-sauvegarde={etatSauvegarde} data-serveur={etatServeur.genre}>
         {t(`planche.sauvegarde.${etatSauvegarde}`)}
       </p>
       {etatSauvegarde !== "erreur" && etatServeur.genre === "refus" && <BandeauRefusServeur refus={etatServeur} />}

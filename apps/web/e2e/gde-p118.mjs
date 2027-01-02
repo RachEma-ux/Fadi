@@ -65,7 +65,7 @@ const consigner = (lot, etat, preuves = {}) => {
 function motifEchec(e) {
   const texte = String(e?.message ?? e).replace(/\x1b\[\d+m/g, "");
   const attendu = /waiting for (?!navigation|event).*/.exec(texte)?.[0], ligne = /gde-p118\.mjs:\d+/.exec(String(e?.stack ?? ""))?.[0];
-  return [texte.split("\n")[0], attendu, ligne].filter(Boolean).join(" · ").replace(/-?\d+\.\d+/g, "…").slice(0, 400);
+  return [texte.split("\n")[0], attendu, ligne].filter(Boolean).join(" · ").replace(/-?\d+[.,]\d+/g, "…").slice(0, 400);
 }
 async function lot(nom, fn) {
   let preuves;
